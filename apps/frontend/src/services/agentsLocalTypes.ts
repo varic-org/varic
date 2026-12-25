@@ -91,7 +91,8 @@ export interface LocalAgent extends AgentInput {
   template_version: number | null
 }
 
-export type TemplateNeed = 'provider' | 'slack' | 'github' | 'source' | 'tracker'
+/** `chat`: Slack or Teams, either one; `slack`/`teams`: a trigger names a channel of that app. */
+export type TemplateNeed = 'provider' | 'chat' | 'slack' | 'teams' | 'github' | 'source' | 'tracker'
 /** Why a template's agent has no AI to run on: none here, several and none chosen, or a server
  *  none of whose models has passed Test server. */
 export type ProviderGap = '' | 'none' | 'choose' | 'untested'

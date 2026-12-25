@@ -6,17 +6,19 @@ from __future__ import annotations
 
 import html
 import re
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
 
 from . import agents_inbox as inbox
 from . import agents_inbox_keys as keys
-from . import teams_client
+from . import teams_client, teams_graph
 
 AT = re.compile(r'<at[^>]*>(.*?)</at>', re.I | re.S)
 TAG = re.compile(r'<[^>]+>')
 BREAK = re.compile(r'<br\s*/?>|</p>|</div>', re.I)
+HEARD = timedelta(minutes=1)  # how often an activity re-stamps `listened_at`
 ADDED, REMOVED = ('add', 'add-upgrade'), ('remove', 'remove-upgrade')
 
 
@@ -45,13 +47,16 @@ def heard(conn, activity: dict) -> None:
     """Teams reached us: stamp the time and keep the service URL replies go to."""
     url = (activity.get('serviceUrl') or '').rstrip('/')
     url = url if teams_client.microsoft(url) else ''
+    last, now = conn.listened_at, timezone.now()
+    if url in ('', (conn.public_config or {}).get('service_url')) and last and now - last < HEARD:
+        return
     with transaction.atomic():
         row = _locked(conn)
         pub = dict(row.public_config or {})
         changed = bool(url) and pub.get('service_url') != url
         if changed:
             pub['service_url'] = url
-        row.public_config, row.listened_at = pub, timezone.now()
+        row.public_config, row.listened_at = pub, now
         row.save(update_fields=['listened_at', 'public_config', 'updated_at'])
     conn.public_config, conn.listened_at = row.public_config, row.listened_at
 
@@ -70,6 +75,10 @@ def installed(conn, activity: dict) -> None:
         row = _locked(conn)
         _install(row, team, action, activity)
     conn.public_config = row.public_config
+    if team.get('id') and action in ADDED:
+        if team.get('aadGroupId'):
+            teams_graph.remember_group(conn, team['id'], team['aadGroupId'])
+        teams_graph.probe(conn, team['id'])
 
 
 def _install(row, team, action, activity) -> None:
@@ -97,7 +106,9 @@ def parse(activity: dict) -> dict:
     data = activity.get('channelData') or {}
     kind = conv.get('conversationType') or ('channel' if data.get('channel') else 'personal')
     cid, aid = conv.get('id') or '', activity.get('id') or ''
-    if kind == 'channel' and ';messageid=' not in cid:
+    root = cid.split(';messageid=', 1)[1] if ';messageid=' in cid else ''
+    top = kind == 'channel' and root in ('', aid)  # a new post may carry its own id as root
+    if top and not root:
         cid = f'{cid};messageid={aid}'  # a new post starts its own thread
     bot = _bot(activity)
     tagged_by = [m for m in activity.get('entities') or [] if m.get('type') == 'mention']
@@ -106,7 +117,7 @@ def parse(activity: dict) -> dict:
     sender = activity.get('from') or {}
     return {
         'tenant': (data.get('tenant') or {}).get('id') or conv.get('tenantId') or '',
-        'conversation': cid, 'id': aid, 'kind': kind,
+        'conversation': cid, 'id': aid, 'kind': kind, 'top': top,
         'channel': (data.get('channel') or {}).get('id') or cid.split(';', 1)[0],
         'team': (data.get('team') or {}).get('id') or '',
         'user': sender.get('aadObjectId') or sender.get('id') or '',

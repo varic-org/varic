@@ -15,7 +15,7 @@ import { APPROVALS, APPROVALS_SAID } from '../RulesCard'
 import { SAMPLE, webhookReach } from '../WebhookFields'
 import { cardKind, triggerBody, triggerValid, wireKind, type CardKind } from '../triggerConfig'
 import { agentScope } from '../agentScope'
-import { CLASH_RULE, clashes, scheduleLabel, triggerLabel, triggerName, owned } from '../triggerPresentation'
+import { CLASH_RULE, channelText, clashes, scheduleLabel, triggerLabel, triggerName, owned } from '../triggerPresentation'
 import { useTriggerSlack, useTriggerTeams } from '../triggerSlack'
 import { isTeamsChannel } from '../../../../components/TeamsConnect/model'
 import { KIND_ICON, KINDS, KindMenu } from './triggerKinds'
@@ -84,11 +84,16 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
   useEffect(() => () => void discard(), [])
   const selected = agents.find(a => a.id === agentId)
   const slack = useTriggerSlack(selected?.project_id ?? null, selected?.workspace_id ?? null)
-  const bot = slack.connection ? handle(slack.connection, cloud ? 'cloud' : 'computer') : pageBot
+  const teams = useTriggerTeams(selected?.project_id ?? null, selected?.workspace_id ?? null)
+  // The handle people write: the Teams bot's in a Teams channel, else Slack's.
+  const bot = isTeamsChannel(config.channel_id) && teams.connection?.bot_name ? teams.connection.bot_name
+    : slack.connection ? handle(slack.connection, cloud ? 'cloud' : 'computer') : pageBot
+  // The examples name the apps listening here; with none, the ones this workspace can have.
+  const apps = [slack.ready && 'Slack', teams.ready && 'Teams'].filter(Boolean).join(' or ')
+    || (teams.connection?.available === false ? 'Slack' : '')
   const set = (patch: Partial<TriggerConfig>) => setConfig(c => ({ ...c, ...patch }))
   const draft = { kind, agentId, config, when: whenOf(often) }
-  const teams = useTriggerTeams(selected?.project_id ?? null, selected?.workspace_id ?? null)
-  const onTeams = kind === 'mention' && teams.ready
+  const onTeams = teams.ready
   // The chat app the picked channel is in must be listening; anywhere needs one that is.
   const chatReady = isTeamsChannel(config.channel_id) ? onTeams : slack.ready || (onTeams && config.channel_id === '*')
   const valid = triggerValid({ ...draft, slackReady: chatReady })
@@ -137,7 +142,7 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
     role="group" aria-label={`${trigger ? 'Edit' : 'New'} ${title} trigger`}>
     <Flex align="center" gap="8px"><Box color="accent.solid"><Icon size={14} /></Box>
       <Text flex="1" fontSize="13px" fontWeight={600}>{title}</Text>
-      {!made && <KindMenu bot={bot} check={false} onPick={k => k !== 'check' && setKind(k)}>
+      {!made && <KindMenu bot={bot} apps={apps} check={false} onPick={k => k !== 'check' && setKind(k)}>
         <Button variant="link" size="sm" fontSize="12.5px" color="fg.muted">Change</Button></KindMenu>}
       {trigger && <Flex align="center" gap="6px"><Text fontSize="12px" color="fg.muted">{enabled ? 'On' : 'Paused'}</Text>
         <Switch aria-label={triggerName(trigger, bot)} checked={enabled} disabled={busy} onChange={v => void flip(v)} /></Flex>}</Flex>
@@ -161,7 +166,7 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
         {' '}Nobody may be watching a triggered run, so Ask me pauses it until someone answers.</Text>
       {others.length > 0 && <Box role="note" p="8px 10px" borderRadius="8px" bg="warning.subtle" borderWidth="1px" borderColor="warning.solid/30" fontSize="12.5px">
         <Text fontWeight={600} color="warning.solid">{others.length === 1 ? 'Another trigger catches' : `${others.length} other triggers catch`} the same messages</Text>
-        <Text>{others.map(o => `${o.agent_name} (${o.kind === 'router' ? 'router, ' : ''}${o.config.channel_id === '*' ? 'any channel' : `#${o.config.channel_name || o.config.channel_id}`})`).join(', ')}.</Text>
+        <Text>{others.map(o => `${o.agent_name} (${o.kind === 'router' ? 'router, ' : ''}${channelText(o.config)})`).join(', ')}.</Text>
         <Text color="fg.muted">{CLASH_RULE}</Text></Box>}
     </>}
     {unsaved && !!trigger?.fields?.length && <Text {...SMALL}>Save your changes to use Run with…: it fills the saved prompt.</Text>}

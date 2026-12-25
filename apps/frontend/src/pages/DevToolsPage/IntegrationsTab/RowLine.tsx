@@ -59,7 +59,8 @@ export function RowLine({
 }: RowLineProps) {
   const sentenceId = useId()
   const name = (
-    <Text textStyle="h4" color="fg.default" truncate flex={who ? '0 1 auto' : undefined} minW={who ? '0' : undefined}>
+    <Text textStyle="h4" color="fg.default" truncate flex={who ? '0 1 auto' : undefined} minW={who ? '0' : undefined}
+      opacity={dimmed ? 0.55 : undefined}>
       {title}
       {type ? <Text as="span" fontWeight="400" color="fg.muted"> · {type}</Text> : null}
     </Text>
@@ -68,10 +69,10 @@ export function RowLine({
   // Fix, the kebab) are heard as this row's, not as one of several alike.
   return (
     <Box role="group" aria-label={title} aria-describedby={sentenceId}
-      px="16px" py="12px" bg={focused ? 'bg.hover' : undefined} _hover={quiet ? undefined : { bg: 'bg.hover' }}
-      opacity={dimmed ? 0.55 : undefined}>
+      px="16px" py="12px" bg={focused ? 'bg.hover' : undefined} _hover={quiet ? undefined : { bg: 'bg.hover' }}>
       <Flex align="center" gap="12px" minH="32px">
-        <VendorMark id={markId} tone={tone} />
+        {/* Dimmed: the mark and title only, so the reason sentence keeps its contrast. */}
+        <Box opacity={dimmed ? 0.55 : undefined} display="flex"><VendorMark id={markId} tone={tone} /></Box>
         <Box flex="1" minW="0">
           {who ? (
             <Flex align="center" gap="8px" minW="0">

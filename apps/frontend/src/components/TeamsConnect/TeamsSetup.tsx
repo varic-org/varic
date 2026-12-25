@@ -12,7 +12,7 @@ import { Spinner } from '../../pages/DevToolsPage/AgentsLocalTab/threadParts'
 import { Alert, KindIcon, LinkButton, Path, UI, copyText, refusalOf } from '../ChatConnect/parts'
 import { CheckedField, Step } from '../ChatConnect/Stepper'
 import type { StepState } from '../ChatConnect/Stepper'
-import { ADMIN_TOAST, AZURE, FOR_LINE, adminSteps, allOk, appIdCheck, errorCopy, saveHint, secretCheck, tenantCheck } from './model'
+import { ADMIN_TOAST, AZURE, FOR_LINE, adminSteps, allOk, appIdCheck, errorCopy, saveHint, savedToast, secretCheck, tenantCheck } from './model'
 import { downloadTeamsApp } from './useTeams'
 
 export interface TeamsSetupProps {
@@ -45,7 +45,7 @@ export function TeamsSetup({ scope, status, start = 1, onBack, onSaved }: TeamsS
     try {
       const s = await service.connectTeams(scope, app.trim(), tenant.trim(), secret.trim())
       onSaved(s); setSaved(true); setDone([1, 2, 3]); setStep(4)
-      toaster.create({ description: 'Teams connected · Team · Waiting for Teams' })
+      toaster.create({ description: savedToast(s) })
     } catch (e) {
       const r = refusalOf<TeamsRefusal>(e)
       if (!r) { setFailed(extractError(e, 'Teams didn’t connect. Check the three values and try again.')); return }
@@ -71,11 +71,11 @@ export function TeamsSetup({ scope, status, start = 1, onBack, onSaved }: TeamsS
     <Flex gap="8px" align="flex-start" fontSize="13px" color="fg.muted"><Box mt="2px"><Users size={14} /></Box>
       <Text as="span">You need to be able to create app registrations in Microsoft Entra.{' '}
         <LinkButton onClick={copyAdmin}>Send these steps to your IT admin</LinkButton></Text></Flex>
-    {copy && <Alert what={copy.what} fix={copy.fix} vendor="Microsoft" said={refusal?.microsoft}>
+    {copy && <Alert focus what={copy.what} fix={copy.fix} vendor="Microsoft" said={refusal?.microsoft}>
       {field ? <Button size="sm" variant="outline" onClick={() => setStep(3)}>{field === 'secret' ? 'Paste it again' : 'Check the IDs'}</Button>
         : <Button size="sm" variant="outline" onClick={() => void save()}>Try again</Button>}
     </Alert>}
-    {failed && <Alert what="Teams didn’t connect." fix={failed} vendor="Microsoft" />}
+    {failed && <Alert focus what="Teams didn’t connect." fix={failed} vendor="Microsoft" />}
     <Box as="ol" m="0" p="0">
       <Step {...stepProps(1)} title="Create the bot in Azure" summary="Created">
         <Text fontSize="13px" color="fg.muted">Varic needs a bot registered in your Microsoft tenant. Give Azure this messaging endpoint.</Text>

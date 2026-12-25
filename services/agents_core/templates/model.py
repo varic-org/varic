@@ -5,7 +5,7 @@ from typing import Literal
 
 from ..triggers import TIME
 
-Need = Literal['provider', 'slack', 'github']
+Need = Literal['provider', 'chat', 'github']
 
 
 @dataclass(frozen=True)
@@ -25,7 +25,7 @@ class SlackChannel:
     def parse(cls, raw: object) -> 'SlackChannel':
         if not (isinstance(raw, dict) and isinstance(raw.get('id'), str) and raw['id'].strip()
                 and isinstance(raw.get('name'), str)):  # fmt: skip
-            raise ValueError('choose a Slack channel.')
+            raise ValueError('choose a channel.')
         return cls(raw['id'].strip(), raw['name'].strip())
 
 
@@ -82,7 +82,7 @@ def _value(i: Input, given: Mapping[str, str | SlackChannel]):
     raw = given.get(i.key, i.default)
     if i.kind == 'slack_channel':
         if not isinstance(raw, SlackChannel):
-            raise ValueError(f'Input "{i.key}": choose a Slack channel.')
+            raise ValueError(f'Input "{i.key}": choose a channel.')
         return raw
     if not isinstance(raw, str) or not raw.strip():
         raise ValueError(f'Input "{i.key}": give a value.')

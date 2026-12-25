@@ -58,6 +58,39 @@ GROUPS = {
         {'name': 'slack_unwatch', 'description': 'Stop watching a channel (left out: this thread\'s).',
          'input_schema': {'type': 'object', 'properties': {'channel': _S}}},
     ],
+    'teams': [
+        {'name': 'teams_read_thread', 'description': 'Read the Teams thread you were started in, '
+         'oldest first. Pass channel and message_id (its first post) to read another thread.',
+         'input_schema': {'type': 'object', 'properties': {'channel': _S, 'message_id': _S}}},
+        {'name': 'teams_read_channel', 'description': "Recent posts in a Teams channel you are in, "
+         "newest last. Leave channel out for this thread's channel; a channel is its id or "
+         '"Team › Channel".',
+         'input_schema': {'type': 'object', 'properties': {'channel': _S,
+                                                           'limit': {'type': 'integer'}}}},
+        {'name': 'teams_list_channels', 'description': 'The Teams channels you are in, as '
+         '"Team › Channel (id)".', 'input_schema': {'type': 'object', 'properties': {}}},
+        {'name': 'teams_react', 'description': 'React to a message: like, heart, laugh, surprised, '
+         'sad, angry, eyes or check. Leave message_id out to react to the message you were sent. A '
+         'message that needs no words (thanks, okay, a confirmation): react, and answer exactly '
+         'NOTHING.',
+         'input_schema': {'type': 'object', 'properties': {'reaction': _S, 'message_id': _S},
+                          'required': ['reaction']}},
+        {'name': 'teams_post', 'description': 'Post a message: leave channel out for your thread, '
+         'or name another Teams channel you are in (a new post there). When your final answer is '
+         'posted in your thread for you, a message for that thread goes in your answer.',
+         'input_schema': {'type': 'object', 'properties': {'text': _S, 'channel': _S},
+                          'required': ['text']}},
+        {'name': 'teams_find_user', 'description': 'Find people in the teams you are in by name or '
+         'email: their name and work email.',
+         'input_schema': {'type': 'object', 'properties': {'name': _S}, 'required': ['name']}},
+        {'name': 'teams_watch', 'description': 'Keep watching a Teams channel you are in, when '
+         'someone asks you to keep an eye on it: each new post there comes to you in one chat, and '
+         'you reply only when one needs attention. job says what to look for. Leave channel out '
+         "for this thread's channel. Asks the person first.",
+         'input_schema': {'type': 'object', 'properties': {'job': _S, 'channel': _S}, 'required': ['job']}},
+        {'name': 'teams_unwatch', 'description': "Stop watching a Teams channel (left out: this "
+         "thread's).", 'input_schema': {'type': 'object', 'properties': {'channel': _S}}},
+    ],
     'jobs': [
         {'name': 'schedule_run', 'description': 'Run yourself again later: to follow up, check '
          'back, remind, wait for something to change, or repeat a task. You cannot wait or come back '

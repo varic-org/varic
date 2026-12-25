@@ -10,6 +10,7 @@ Run:
 from django.test import override_settings
 
 from agents_core import rules as agent_rules
+from agents_core.triggers import MAX_CHANNEL
 from devtools import host_work as hw
 from devtools.factories import give_anthropic
 from devtools.models import AgentTurn, HostWork
@@ -218,7 +219,7 @@ class HardeningTests(AgentCase):
         from devtools import agents_triggers
         from devtools.models import AgentTrigger
 
-        r = self.trigger('mention', {'channel_id': 'C1', 'channel_name': 'x' * 81})
+        r = self.trigger('mention', {'channel_id': 'C1', 'channel_name': 'x' * (MAX_CHANNEL + 1)})
         self.assertEqual(r.status_code, 400)
         cron = '0 ' + ','.join(['0'] * 200) + ' * * *'
         t = AgentTrigger.objects.get(
@@ -231,7 +232,7 @@ class HardeningTests(AgentCase):
 
         good = {'channel_id': 'C1', 'channel_name': 'eng'}
         t = AgentTrigger.objects.get(pk=self.trigger('mention', good).json()['id'])
-        old = {'channel_id': 'C1', 'channel_name': 'x' * 81}
+        old = {'channel_id': 'C1', 'channel_name': 'x' * (MAX_CHANNEL + 1)}
         AgentTrigger.objects.filter(pk=t.pk).update(config=old)
         url = f'/api/agents/triggers/{t.pk}/'
         r = self.client.patch(url, {'enabled': False}, content_type='application/json')

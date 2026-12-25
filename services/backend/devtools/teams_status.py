@@ -1,4 +1,4 @@
-"""What a Teams connection says about itself, for the pages that poll it: from the database alone.
+"""What a Teams connection says about itself, for the pages that poll it: from the database, and Teams only for the channel lists the picker asks for.
 It reads Waiting for Teams until a verified request from Teams has reached this server, then
 Listening, or Not listening with the reason and its one fix."""
 
@@ -7,8 +7,7 @@ from __future__ import annotations
 ENDPOINT = '/api/agents/teams/messages/'
 WAITING = ('Waiting for Teams: add the Varic app to a team, or send it a message. Teams has not '
            'reached this server yet.')  # fmt: skip
-BLOCKED = ('Your Teams admin blocks channel access for apps. Ask them to allow group-specific '
-           'consent for Varic, then add it to the team again.')  # fmt: skip
+BLOCKED = 'Your Teams admin blocks channel access for apps'
 
 
 def endpoint() -> str:
@@ -16,6 +15,10 @@ def endpoint() -> str:
     from django.conf import settings
 
     return f'{(settings.PUBLIC_APP_URL or "").rstrip("/")}{ENDPOINT}'
+
+
+#: A reason's stable name, for the pages that act on it ("Copy admin note").
+CODES = {WAITING: 'waiting', BLOCKED: 'channel_access_blocked'}
 
 
 def listening(conn) -> tuple[bool, str]:
@@ -29,7 +32,22 @@ def listening(conn) -> tuple[bool, str]:
     return True, ''
 
 
-def status(project=None, workspace=None) -> dict:
+def _with_channels(conn, teams: list) -> list:
+    """Each team with its channels [{id, name}]; a team Teams won't list keeps its General."""
+    from . import teams_graph
+    from .teams_client import TeamsError
+
+    out = []
+    for t in teams:
+        try:
+            found = teams_graph.channels(conn, t['id'])
+        except TeamsError:
+            found = [{'id': t['id'], 'name': teams_graph.GENERAL}]
+        out.append({**t, 'channels': found})
+    return out
+
+
+def status(project=None, workspace=None, channels: bool = False) -> dict:
     from . import local_box, teams_setup
     from .connection_scope import workspace_of
 
@@ -39,11 +57,14 @@ def status(project=None, workspace=None) -> dict:
     conn = ws and teams_setup.row(ws)
     if not conn:
         return {**base, 'connected': False, 'listening': False, 'waiting': False, 'reason': '',
+                'code': '',
                 'app_id': '', 'tenant_id': '', 'bot_name': '', 'teams': [], 'heard_at': ''}  # fmt: skip
     pub = conn.public_config or {}
     hearing, reason = listening(conn)
+    teams = pub.get('teams') or []
     return {**base, 'connected': True, 'listening': hearing, 'reason': reason,
+            'code': CODES.get(reason, 'reconnect' if reason else ''),
             'waiting': reason == WAITING, 'app_id': pub.get('app_id') or '',
             'tenant_id': pub.get('tenant_id') or '', 'bot_name': pub.get('bot_name') or 'Varic',
-            'teams': pub.get('teams') or [],
+            'teams': _with_channels(conn, teams) if channels and hearing else teams,
             'heard_at': conn.listened_at.isoformat() if conn.listened_at else ''}  # fmt: skip

@@ -12,7 +12,7 @@ from llm_core.prompts import transcript
 from .agents_draft_context import Live, _data, catalogue, describe
 from .agents_draft_parse import DRAFT_TAG, parse, picks
 
-NEED_KINDS = ('provider', 'github', 'slack', 'source', 'tracker')
+NEED_KINDS = ('provider', 'github', 'chat', 'slack', 'teams', 'source', 'tracker')
 
 ROLE = f"""You are Varic's expert at setting up agents. A person is making a new agent and \
 tells you what it should do. Your job: turn that into a complete, working agent setup.
@@ -32,7 +32,7 @@ false when only one can (approvals, effort, a single schedule).
 full connected list. Its options are only suggestions, 0 to {plans_core.MAX_OPTIONS}, each label \
 one repo's owner/name exactly as listed. Recommending one is optional: only for a reason in the \
 person's words or the form, given as evidence, never because it is listed first.
-- To ask which Slack channel a trigger listens in, add "kind": "channel" with "options": []: \
+- To ask which Slack or Teams channel a trigger listens in, add "kind": "channel" with "options": []: \
 the person picks from the channels the bot is in. Use the channel_id the answer gives.
 - Answers come back as a ```{plans_core.ANSWERS_TAG} block or as the person's own words.
 - Never propose a repo, source or tool that is not listed below. Say what is already \

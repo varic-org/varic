@@ -1,4 +1,4 @@
-import type { AgentTrigger, TriggerFire } from '../../../services/agentsTriggerTypes'
+import type { AgentTrigger, TriggerConfig, TriggerFire } from '../../../services/agentsTriggerTypes'
 
 export function latestFailures(fires: TriggerFire[]): Set<number> {
   const latest = new Map<number, TriggerFire>()
@@ -107,13 +107,33 @@ export function githubLabel(g: { event: string; repo: string; label?: string }):
   return `GitHub · ${g.label ? `label “${g.label}” added` : said} in ${g.repo || 'a repo'}`
 }
 
-/** `bot`: the handle people write in Slack -- the page's kind's (`SlackConnect/useSlack.pageHandle`). */
-export function triggerLabel(t: AgentTrigger, bot = 'varic'): string {
+// This file is a leaf (tests load it alone), so it cannot import TeamsConnect/model's
+// isTeamsChannel; the rule is the same one line: a Teams channel id starts with 19:.
+const isTeamsChannel = (id: string | undefined) => !!id?.startsWith('19:')
+
+/** A trigger's channel as people read it: `#support`, `Engineering › General`, or any channel. */
+export function channelText(c: Pick<TriggerConfig, 'channel_id' | 'channel_name'>): string {
+  if (c.channel_id === '*') return 'any channel'
+  return isTeamsChannel(c.channel_id) ? c.channel_name || 'a Teams channel' : `#${c.channel_name || c.channel_id || 'channel'}`
+}
+
+/** The same, with the app it is in: `Slack · #support`, `Teams · Engineering › General`. */
+export function placeLabel(c: Pick<TriggerConfig, 'channel_id' | 'channel_name'>): string {
+  if (c.channel_id === '*') return 'any channel'
+  return `${isTeamsChannel(c.channel_id) ? 'Teams' : 'Slack'} · ${channelText(c)}`
+}
+
+/** The name people @ where the trigger listens: the Teams bot's in a Teams channel, else Slack's. */
+export const handleFor = (c: Pick<TriggerConfig, 'channel_id'>, bot: string, teamsBot = bot) => isTeamsChannel(c.channel_id) ? teamsBot : bot
+
+/** `bot`: the handle people write in Slack -- the page's kind's (`SlackConnect/useSlack.pageHandle`);
+ *  `teamsBot`: the Teams bot's name. */
+export function triggerLabel(t: AgentTrigger, bot = 'varic', teamsBot = bot): string {
   if (t.kind === 'schedule') return scheduleLabel(t.config)
   if (t.kind === 'router') return 'Router'
   if (t.kind === 'webhook') return t.config.github ? githubLabel(t.config.github) : 'Webhook'
-  const where = !t.config.channel_id && !t.config.channel_name ? 'a channel not chosen yet' : t.config.channel_id === '*' ? 'any channel' : t.config.channel_id?.startsWith('19:') ? t.config.channel_name || 'a Teams channel' : `#${t.config.channel_name || 'channel'}`
-  return t.kind === 'watch' ? `Watching ${where}` : `${t.kind === 'mention' ? `@${bot}` : 'Message match'} in ${where}`
+  const where = !t.config.channel_id && !t.config.channel_name ? 'a channel not chosen yet' : channelText(t.config)
+  return t.kind === 'watch' ? `Watching ${where}` : `${t.kind === 'mention' ? `@${handleFor(t.config, bot, teamsBot)}` : 'Message match'} in ${where}`
 }
 
 /** How a Slack trigger's runs answer, when not the usual way; '' otherwise. */
@@ -123,9 +143,9 @@ export function slackManner(t: Pick<AgentTrigger, 'kind' | 'config'>): string {
   return own ? 'A chat per message, answered in its thread' : ''
 }
 
-export const triggerName = (t: AgentTrigger, bot = 'varic') => {
+export const triggerName = (t: AgentTrigger, bot = 'varic', teamsBot = bot) => {
   const prompt = t.config.prompt?.trim().slice(0, 80)
-  return `${triggerLabel(t, bot)} for ${t.agent_name}, trigger ${t.id}${prompt ? `: ${prompt}` : ''}`
+  return `${triggerLabel(t, bot, teamsBot)} for ${t.agent_name}, trigger ${t.id}${prompt ? `: ${prompt}` : ''}`
 }
 
 export function stamp(iso: string | null, now = new Date()): string {

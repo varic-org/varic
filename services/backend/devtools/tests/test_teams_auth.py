@@ -28,6 +28,7 @@ SVC = 'https://smba.trafficmanager.net/emea/'
 BOT = f'28:{APP}'
 TEAM = '19:team@thread.tacv2'
 CHANNEL = '19:chan@thread.tacv2'
+GROUP = '44444444-4444-4444-4444-444444444444'
 KID = 'k1'
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 JWK = {**jwt.algorithms.RSAAlgorithm.to_jwk(KEY.public_key(), as_dict=True), 'kid': KID,
@@ -80,10 +81,14 @@ class TeamsCase(AgentCase):
             p.start()
             self.addCleanup(p.stop)
 
-        def bot_connector(method, url, json=None, headers=None, timeout=None):
+        self.answers = {}  # url part -> the JSON a GET there answers (Graph and Bot Connector)
+
+        def bot_connector(method, url, json=None, headers=None, timeout=None, params=None):
             self.calls.append((method, url, json))
             code = next((c for part, c in self.status.items() if part in url), 201)
-            return mock.Mock(status_code=code, headers={'Retry-After': '0'})
+            body = next((b for part, b in self.answers.items() if part in url),
+                        {'aadGroupId': GROUP, 'value': []})  # fmt: skip
+            return mock.Mock(status_code=code, headers={'Retry-After': '0'}, json=lambda: body)
 
         p = mock.patch('devtools.teams_client.requests.request', side_effect=bot_connector)
         p.start()

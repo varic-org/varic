@@ -7,8 +7,9 @@ import type { AgentTrigger, TriggerFire } from '../../../services/agentsTriggerT
 import { cardKind, type CardKind } from './triggerConfig'
 import { agentsTriggerService as service } from '../../../services/agentsTriggerService'
 import { extractError } from '../../../utils/apiError'
-import { CLASH_RULE, clashes, githubLabel, latestFailures, scheduleLabel, slackManner, stamp, triggerName } from './triggerPresentation'
+import { CLASH_RULE, clashes, githubLabel, handleFor, latestFailures, placeLabel, scheduleLabel, slackManner, stamp, triggerName } from './triggerPresentation'
 import { pageHandle } from '../../../components/SlackConnect/useSlack'
+import { isTeamsChannel } from '../../../components/TeamsConnect/model'
 import { Spinner } from './threadParts'
 import { TriggerCard } from './Inspector/TriggerCard'
 import { KIND_ICON, KindMenu } from './Inspector/triggerKinds'
@@ -29,13 +30,13 @@ export function PlaceChip({ children }: { children: ReactNode }) {
 
 const B = ({ children }: { children: ReactNode }) => <Text as="span" fontWeight={600}>{children}</Text>
 
-function sentence(t: AgentTrigger): ReactNode {
+function sentence(t: AgentTrigger, teamsBot: string): ReactNode {
   const c = t.config, agent = <AgentChip>{t.agent_name}</AgentChip>
   if (t.kind === 'schedule') return <><B>{scheduleLabel(c)}</B>{c.check && <>, when <B>{c.check.github ? `GitHub ${c.check.github}` : c.check.url}</B> changes</>}, run {agent} with “{c.prompt}”</>
-  if (t.kind === 'mention') return <>When <B>@{pageHandle()}</B> is mentioned in <PlaceChip>Slack · #{c.channel_name}</PlaceChip>, run {agent} and reply in the thread.</>
-  if (t.kind === 'match') return <>When a message in <PlaceChip>Slack · #{c.channel_name}</PlaceChip> contains {c.words?.map((w, i) =>
+  if (t.kind === 'mention') return <>When <B>@{handleFor(c, pageHandle(), teamsBot)}</B> is mentioned in <PlaceChip>{placeLabel(c)}</PlaceChip>, run {agent} and reply in the thread.</>
+  if (t.kind === 'match') return <>When a message in <PlaceChip>{placeLabel(c)}</PlaceChip> contains {c.words?.map((w, i) =>
     <Fragment key={w}>{i ? ' or ' : ''}<B>“{w}”</B></Fragment>)}, run {agent}. No @ needed.{slackManner(t) && ` ${slackManner(t)}.`}</>
-  if (t.kind === 'watch') return <>Watching <PlaceChip>Slack · #{c.channel_name}</PlaceChip> with {agent} for “{c.prompt}”{c.only_words && c.words?.length
+  if (t.kind === 'watch') return <>Watching <PlaceChip>{placeLabel(c)}</PlaceChip> with {agent} for “{c.prompt}”{c.only_words && c.words?.length
     ? <> (messages with {c.words.map((w, i) => <Fragment key={w}>{i ? ' or ' : ''}<B>“{w}”</B></Fragment>)})</> : ''}. {slackManner(t) || 'It replies when one needs attention'}.</>
   if (t.kind === 'webhook' && c.github) return <>When <PlaceChip>{githubLabel(c.github)}</PlaceChip>, run {agent}.</>
   if (t.kind === 'webhook') {
@@ -50,6 +51,18 @@ function FireIcon({ status }: { status: string }) {
   if (status === 'failed') return <Box color="danger.solid"><X size={13} /></Box>
   if (status === 'asked') return <Box color="info.solid"><CircleHelp size={13} /></Box>
   return <Box color="accent.solid"><Check size={13} /></Box>
+}
+
+/** The Teams bot's name, asked for only once a trigger listens in Teams. */
+function useTeamsBot(triggers: AgentTrigger[], agents: LocalAgent[], fallback: string) {
+  const owner = agents.find(a => triggers.some(t => t.agent_id === a.id && isTeamsChannel(t.config.channel_id)))
+  const project = owner?.project_id ?? null, workspace = owner?.workspace_id ?? null
+  const [name, setName] = useState('')
+  useEffect(() => {
+    if (!project && !workspace) return
+    service.teams(project ? { project_id: project } : { workspace_id: workspace! }).then(c => setName(c.bot_name || ''), () => setName(''))
+  }, [project, workspace])
+  return name || fallback
 }
 
 export function TriggersView({ agents, initialId, onRun, contextAgent, backTo = 'agents', onBack, onChanged, onConnections }: TriggersViewProps) {
@@ -97,6 +110,7 @@ export function TriggersView({ agents, initialId, onRun, contextAgent, backTo = 
   const shownFires = filter === 'agent' ? fires.filter(f => f.agent_id === contextAgent?.id) : fires
   const selected = triggers.find(t => t.id === edit)
   const bot = pageHandle()
+  const teamsBot = useTeamsBot(triggers, agents, bot)
   const close = () => { setEdit(null); void load() }
   const card = (edit === 'new' || selected) && <Box maxW="720px"><TriggerCard key={edit === 'new' ? `new-${newKind}` : edit} agentId={contextAgent?.id ?? agents[0]?.id ?? 0}
     agents={agents} bot={bot} kind={edit === 'new' ? newKind : undefined} trigger={selected} onRun={onRun} onConnections={onConnections}
@@ -142,21 +156,21 @@ export function TriggersView({ agents, initialId, onRun, contextAgent, backTo = 
     {loading && <Text color="fg.muted">Loading triggers…</Text>}
     {visible.length > 0 && <Box role="list" aria-label="Triggers" borderBottomWidth="1px" borderColor="border.default">
       {visible.map(t => { const Icon = KIND_ICON[cardKind(t)]; const overlap = t.enabled ? clashes(everyTrigger, t.kind, t.config.channel_id, t.id) : []
-        return <Flex key={t.id} role="listitem" aria-label={triggerName(t, pageHandle())} align="center" gap="12px"
+        return <Flex key={t.id} role="listitem" aria-label={triggerName(t, pageHandle(), teamsBot)} align="center" gap="12px"
         py="12px" borderTopWidth="1px" borderColor="border.default">
         <Flex align="center" justify="center" w="30px" h="30px" flexShrink={0} borderRadius="7px" borderWidth="1px" borderColor={t.kind === 'router' ? 'accent.solid/30' : 'border.default'}
           bg={t.kind === 'router' ? 'accent.subtle' : 'bg.subtle'} color={t.kind === 'router' ? 'accent.solid' : 'fg.muted'}><Icon size={15} /></Flex>
         <Box flex="1" minW="0">
           <Button variant="ghost" h="auto" p="0" display="block" whiteSpace="normal" textAlign="left" fontWeight="normal" fontSize="14.5px" lineHeight="1.6"
             _hover={{ bg: 'transparent', textDecoration: 'underline', textDecorationColor: 'border.default' }} onClick={e => { opener.current = e.currentTarget; setEdit(t.id) }}>
-            {sentence(t)}</Button>
+            {sentence(t, teamsBot)}</Button>
           <Flex wrap="wrap" columnGap="6px" fontSize="12.5px" color="fg.muted" lineHeight="1.5">
             {meta(t)}</Flex>
           {overlap.length > 0 && <Text fontSize="12.5px" color="warning.solid" title={CLASH_RULE}>
             Overlaps with {overlap.map(o => o.agent_name).join(', ')}: only one runs per message</Text>}
         </Box>
         <Flex align="center" gap="8px" justify="flex-end" flexShrink={0}><Text fontSize="12.5px" color="fg.muted">{t.enabled ? 'On' : 'Paused'}</Text>
-          <Switch disabled={busy} checked={t.enabled} onChange={on => void change(setOn(t, on), 'Could not change the trigger.')} aria-label={`${t.enabled ? 'Pause' : 'Resume'} ${triggerName(t, pageHandle())}`} /></Flex>
+          <Switch disabled={busy} checked={t.enabled} onChange={on => void change(setOn(t, on), 'Could not change the trigger.')} aria-label={`${t.enabled ? 'Pause' : 'Resume'} ${triggerName(t, pageHandle(), teamsBot)}`} /></Flex>
       </Flex> })}
     </Box>}
     {!loading && triggers.length > 0 && !visible.length && <Text color="fg.muted" fontSize="13px">No triggers in this view.</Text>}

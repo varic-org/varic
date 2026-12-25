@@ -33,6 +33,7 @@ await build({
       import { ChannelSelect } from '${AGENTS}/triggerSlack'
       import { TriggerConnections } from '${AGENTS}/TriggerConnections'
       export * as model from '${TC}/model'
+      export { triggerLabel, placeLabel, channelText } from '${AGENTS}/triggerPresentation'
       const wrap = el => renderToStaticMarkup(h(UIProvider, null, h(MemoryRouter, null, el)))
       export const dialog = p => wrap(h(TeamsDialog, p))
       export const setup = p => wrap(h(TeamsSetup, p))
@@ -68,7 +69,7 @@ await build({
     },
   }],
 })
-const { model, dialog, setup, slot, picker, card } = createRequire(import.meta.url)(out)
+const { model, dialog, setup, slot, picker, card, triggerLabel, placeLabel, channelText } = createRequire(import.meta.url)(out)
 
 const EP = 'https://app.example/api/agents/teams/messages/'
 const teams = (extra = {}) => ({
@@ -135,8 +136,12 @@ test('the dialog home, each state', () => {
   assert.match(on, /Add Varic to another team In Teams: open the team › ⋯ › Manage team › Apps › Get more apps › Varic › Add\./)
   assert.match(on, /Reconnect Disconnect/)
 
-  const broken = text(dialog({ ...base, status: teams({ listening: false, reason: 'This client secret has expired.' }) }))
-  assert.match(broken, /Not listening This client secret has expired\. Reconnect/)
+  const broken = text(dialog({ ...base, status: teams({ listening: false, reason: 'This client secret has expired.', code: 'reconnect' }) }))
+  assert.match(broken, /Not listening — This client secret has expired\. Your team’s agents can’t hear Teams until you reconnect\. Reconnect/)
+
+  const blocked = text(dialog({ ...base, status: teams({ listening: false, reason: 'Your Teams admin blocks channel access for apps', code: 'channel_access_blocked' }) }))
+  assert.match(blocked, /Not listening — Your Teams admin blocks channel access for apps Ask your Teams admin to allow apps to read the channels they’re added to, then add Varic to the team again\. Copy admin note/)
+  assert.doesNotMatch(blocked, /Not listening[^.]*\. Reconnect/)
 
   const personal = text(dialog({ ...base, status: none({ available: false }) }))
   assert.match(personal, /Teams needs a server it can reach — use a Cloud workspace\./)
@@ -175,7 +180,7 @@ test('a refusal names what to fix: the field for app_id/tenant_id/secret, else t
   assert.match(model.errorCopy({ code: 'workspace', detail: '', microsoft: '' }).what, /Cloud workspace/)
 })
 
-test('one picker: Anywhere, Slack’s channels, then each team’s General', () => {
+test('one picker: Anywhere, Slack’s channels, then each team’s channels as Team › Channel', () => {
   const slack = { connected: true, listening: true, channels: [{ id: 'C1', name: 'support' }] }
   const html = picker({ connection: slack, ready: true, teams: teams(), bot: 'varic', onChange: noop })
   assert.doesNotMatch(html, /disabled=""/)
@@ -184,7 +189,41 @@ test('one picker: Anywhere, Slack’s channels, then each team’s General', () 
   const chosen = picker({ connection: null, ready: false, teams: teams(), bot: 'varic', id: '19:eng@thread.tacv2', name: 'Engineering › General', onChange: noop })
   assert.match(chosen, /General/)
   assert.doesNotMatch(chosen, /disabled=""/)
-  assert.match(picker({ connection: null, ready: false, teams: null, bot: 'varic', onChange: noop }), /Connect Slack first/)
+  assert.match(picker({ connection: null, ready: false, teams: null, bot: 'varic', onChange: noop }), /Connect Slack or Teams first/)
+  const personal = picker({ connection: null, ready: false, teams: null, teamsCan: false, bot: 'varic', onChange: noop })
+  assert.match(personal, /Connect Slack first/)
+  assert.doesNotMatch(personal, /Teams/)
+  const listed = teams({ teams: [{ id: '19:eng@thread.tacv2', name: 'Engineering', channels: [{ id: '19:eng@thread.tacv2', name: 'General' }, { id: '19:ops@thread.tacv2', name: 'Ops' }] }] })
+  assert.deepEqual(model.teamsChannels(listed).map(c => c.label), ['Engineering › General', 'Engineering › Ops'])
+})
+
+// Found by review of the Teams UI: two teams both have a General, so a picked Teams channel names its team.
+test('a picked Teams channel shows which team it is in', () => {
+  const two = teams({ teams: [{ id: '19:eng@thread.tacv2', name: 'Engineering' }, { id: '19:ops@thread.tacv2', name: 'Ops' }] })
+  const html = picker({ connection: null, ready: false, teams: two, bot: 'varic', id: '19:eng@thread.tacv2', name: 'Engineering › General', onChange: noop })
+  const ph = html.match(/placeholder="([^"]*)"/)[1]
+  assert.match(ph, /Engineering/, `closed picker reads "${ph}"`)
+})
+
+test('labels name a Teams channel without a #, and the app it is in', () => {
+  const c = { channel_id: '19:eng@thread.tacv2', channel_name: 'Engineering › General' }
+  assert.equal(triggerLabel({ kind: 'mention', config: c }), '@varic in Engineering › General')
+  assert.equal(triggerLabel({ kind: 'watch', config: c }), 'Watching Engineering › General')
+  assert.equal(triggerLabel({ kind: 'mention', config: c }, 'varic-local', 'Helper'), '@Helper in Engineering › General')
+  assert.equal(triggerLabel({ kind: 'mention', config: { channel_id: 'C1', channel_name: 'eng' } }, 'varic-local', 'Helper'), '@varic-local in #eng')
+  assert.equal(placeLabel(c), 'Teams · Engineering › General')
+  assert.equal(placeLabel({ channel_id: 'C1', channel_name: 'support' }), 'Slack · #support')
+  assert.equal(channelText({ channel_id: '*' }), 'any channel')
+})
+
+test('the blocked-access admin note names the fix and the bot, and a save toast follows the real status', () => {
+  const note = model.adminNote('Varic')
+  assert.match(note, /Resource-specific consent/)
+  assert.match(note, /adds it again/)
+  assert.equal(model.notListening(teams({ listening: false, reason: 'r', code: 'channel_access_blocked' })).action, 'Copy admin note')
+  assert.equal(model.notListening(teams({ listening: false, reason: 'r', code: 'reconnect' })).action, 'Reconnect')
+  assert.equal(model.savedToast(teams({ listening: false, waiting: true })), 'Teams connected · Team · Waiting for Teams')
+  assert.equal(model.savedToast(teams()), 'Teams connected · Team · Listening')
 })
 
 test('the trigger line follows a Teams channel’s connection', () => {

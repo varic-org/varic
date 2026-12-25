@@ -1,11 +1,12 @@
-// A trigger card's blanks for its kind: when a schedule runs, the Slack channel and words a Slack
-// kind listens for, a router's routes, a webhook's URL and prompt template.
+// A trigger card's blanks for its kind: when a schedule runs, the Slack or Teams channel and words
+// a chat kind listens for, a router's routes, a webhook's URL and prompt template.
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { Box, Button, Checkbox, Flex, Input, MultiSelect, OptionSelect, Text, Textarea } from '@varic/ui'
 import { X } from '@varic/ui/icons'
 import type { AgentScope, LocalAgent } from '../../../../services/agentsLocalTypes'
-import type { TriggerConfig, TriggerKind } from '../../../../services/agentsTriggerTypes'
+import type { TeamsConnection, TriggerConfig, TriggerKind } from '../../../../services/agentsTriggerTypes'
 import { TriggerSlackUse } from '../../../../components/SlackConnect/TriggerSlackUse'
 import { TriggerChatUse } from '../../../../components/ChatConnect/TriggerChatUse'
 import { INTEGRATIONS_PATH, isTeamsChannel, triggerUse as teamsUse } from '../../../../components/TeamsConnect/model'
@@ -93,7 +94,7 @@ interface TriggerFieldsProps extends ScheduleProps {
   scope: AgentScope | null
   agents: LocalAgent[]
   slack: ReturnType<typeof useTriggerSlack>
-  /** Teams, offered for mentions only. */
+  /** Teams: its teams' channels are offered beside Slack's. */
   teams?: ReturnType<typeof useTriggerTeams>
   bot: string
   cloud: boolean
@@ -102,8 +103,10 @@ interface TriggerFieldsProps extends ScheduleProps {
 }
 
 export function TriggerFields({ kind, scope, config, set, often, onOften, agents, slack, teams, bot, cloud, webhook, onConnections }: TriggerFieldsProps) {
-  const viaTeams = kind === 'mention' && !!teams?.ready
-  const channel = <Box minW="170px" flex="1"><ChannelSelect connection={slack.connection} ready={slack.ready} teams={viaTeams ? teams!.connection : null} bot={bot} id={config.channel_id}
+  const navigate = useNavigate()
+  const viaTeams = !!teams?.ready
+  const tc = teams?.connection ?? null
+  const channel = <Box minW="170px" flex="1"><ChannelSelect connection={slack.connection} ready={slack.ready} teams={viaTeams ? tc : null} teamsCan={!!tc?.available} bot={bot} id={config.channel_id}
     name={config.channel_name} onChange={(channel_id, channel_name) => set({ channel_id, channel_name })} /></Box>
   const words = <Words words={config.words ?? []} onChange={w => set({ words: w })} />
   const check = (key: 'skip_others' | 'only_words' | 'own_chats' | 'quiet', label: ReactNode) => <Checkbox checked={!!config[key]} onChange={on => set({ [key]: on })}>
@@ -113,13 +116,21 @@ export function TriggerFields({ kind, scope, config, set, often, onOften, agents
   if (kind === 'github') return <GitHubFields scope={scope} config={config} set={set} cloud={cloud} />
   if (kind === 'webhook') return <WebhookFields prompt={config.prompt ?? ''} onPrompt={prompt => set({ prompt })} sample={webhook.sample}
     onSample={webhook.onSample} url={webhook.url} onNewUrl={webhook.onNewUrl} cloud={cloud} />
+  const apps = viaTeams ? (slack.ready ? 'Slack or Teams' : 'Teams') : `Slack${team}`
+  const neither = !slack.connection?.connected && !tc?.connected
+  const teamsCan = !!tc?.available  // a personal workspace can't have Teams; unknown yet: say Slack
+  const teamsBroken = !!tc?.connected && !tc.listening && !tc.waiting
+  const refresh = async () => { await Promise.all([slack.ready && slack.refresh(), viaTeams && teams!.reload()]) }
   return <>
     <Flex {...LINE}>
-      {kind === 'mention' && <>Someone writes @{bot} in {viaTeams ? (slack.ready ? 'Slack or Teams' : 'Teams') : `Slack${team}`}{channel}</>}
-      {kind === 'watch' && <>Any new message in Slack{team}{channel}</>}
-      {kind === 'match' && <>A message in Slack{team}{channel}contains{words}</>}
-      {kind === 'router' && <>@{bot} in Slack{team}{channel}picks the right agent</>}
+      {kind === 'mention' && <>Someone writes @{bot} in {apps}{channel}</>}
+      {kind === 'watch' && <>Any new message in {apps}{channel}</>}
+      {kind === 'match' && <>A message in {apps}{channel}contains{words}</>}
+      {kind === 'router' && <>@{bot} in {apps}{channel}picks the right agent</>}
     </Flex>
+    {slack.ready && teamsBroken && <Text {...SMALL} color="warning.solid">Teams isn’t listening — its channels are hidden.{' '}
+      <Button variant="link" size="sm" onClick={() => navigate(INTEGRATIONS_PATH)}>Fix in Integrations</Button></Text>}
+    {viaTeams && !slack.ready && !tc!.teams.length && <Text {...SMALL}>Varic is in no team yet. Add it to a team in Teams, then refresh.</Text>}
     {kind === 'watch' && <><Textarea aria-label="What to watch for" rows={2} resize="vertical" fontSize="13px" bg="bg.canvas"
       placeholder="Errors in checkout and failed deploys: say what broke." value={config.prompt ?? ''} onChange={e => set({ prompt: e.target.value })} />
       {check('only_words', 'Only send messages with these words — off: every message goes to the agent, and it decides')}
@@ -129,14 +140,28 @@ export function TriggerFields({ kind, scope, config, set, often, onOften, agents
     {(kind === 'match' || kind === 'watch') && check('quiet', `Work quietly — post nothing in the thread. Mention @${bot} there to talk to it`)}
     {check('skip_others', 'Skip thread replies addressed to someone else — off: the agent reads them and stays quiet unless asked')}
     {HINT[kind] && !(kind === 'watch' && config.own_chats) && <Text {...SMALL}>{HINT[kind]?.replace('{replies}', config.quiet ? '' : ' It replies in a thread only when a message needs attention.')}</Text>}
-    {kind === 'mention' && isTeamsChannel(config.channel_id) ? <TriggerChatUse use={teamsUse(teams?.connection ?? null)} mark="teams" path={INTEGRATIONS_PATH} />
-      : <TriggerSlackUse kind={cloud ? 'cloud' : 'computer'} status={slack.connection} />}
+    {chatUse({ config, slack, teams: tc, cloud })}
     <Flex align="center" gap="6px" wrap="wrap" {...SMALL}>
+      {slack.ready && <><Text>Not listed? Invite @{slack.connection?.bot_user || bot} to the channel, then refresh.</Text><CopyButton text={`/invite @${slack.connection?.bot_user || bot}`} label="Copy /invite" /></>}
       {viaTeams && <Text>Not listed? Add Varic to that team in Teams, then refresh.</Text>}
-      {slack.ready || viaTeams ? <>{slack.ready && <><Text>Not listed? Invite @{bot} to the channel, then refresh.</Text><CopyButton text={`/invite @${bot}`} label="Copy /invite" /></>}
-        <RefreshChannels slack={{ refreshing: slack.refreshing, refresh: async () => { await Promise.all([slack.ready && slack.refresh(), viaTeams && teams!.reload()]) } }} /></>
-        : onConnections && <Button size="sm" variant="outline" onClick={onConnections}>Set up Slack</Button>}
+      {slack.ready || viaTeams
+        ? <RefreshChannels slack={{ refreshing: slack.refreshing || !!teams?.refreshing, refresh }} />
+        : neither
+          ? <><Text>{teamsCan ? 'Connect Slack or Teams to pick a channel.' : 'Connect Slack to pick a channel.'}</Text>
+            {onConnections && <Button size="sm" variant="outline" onClick={onConnections}>Connect Slack</Button>}
+            {teamsCan && <Button size="sm" variant="outline" onClick={() => navigate(INTEGRATIONS_PATH)}>Connect Teams</Button>}</>
+          : onConnections && <Button size="sm" variant="outline" onClick={onConnections}>Set up Slack</Button>}
       <Button size="sm" variant="ghost" disabled title="Coming soon">Add a source</Button>
     </Flex>
   </>
+}
+
+/** Which connection the trigger uses: its channel's app; for any channel, every app that is there. */
+function chatUse({ config, slack, teams, cloud }: { config: TriggerConfig; slack: ReturnType<typeof useTriggerSlack>; teams: TeamsConnection | null; cloud: boolean }) {
+  const slackOn = !!slack.connection?.connected, teamsOn = !!teams?.connected
+  const teamsPath = isTeamsChannel(config.channel_id) || (config.channel_id === '*' && teamsOn && !slackOn)
+  if (teamsPath) return <TriggerChatUse use={teamsUse(teams)} mark="teams" path={INTEGRATIONS_PATH} />
+  if (config.channel_id === '*' && teamsOn && slackOn && slack.ready && teams!.listening) return <TriggerChatUse mark="slack" path={INTEGRATIONS_PATH}
+    use={{ tone: 'ok', title: 'Uses Slack and Teams · Team connections (always on)', sub: [slack.connection?.team, teams!.teams.map(t => t.name).join(', ')].filter(Boolean).join(' · ') }} />
+  return <TriggerSlackUse kind={cloud ? 'cloud' : 'computer'} status={slack.connection} />
 }

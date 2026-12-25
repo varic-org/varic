@@ -19,7 +19,7 @@ APP_TAKEN = ('This Teams bot is already connected to another Varic workspace. Us
              'for each workspace.')  # fmt: skip
 FIXED = 'The Teams bot and tenant are set by connecting Teams, not by editing them.'
 #: Written only from what Microsoft sends (`agents_teams_in`), never from a form.
-SERVER_WRITTEN = ('service_url', 'teams', 'installed_by', 'rsc')
+SERVER_WRITTEN = ('service_url', 'teams', 'installed_by', 'rsc', 'groups')
 OTHER_TENANT = ('This workspace is connected to another Microsoft tenant. Disconnect it first: a '
                 'workspace holds one.')  # fmt: skip
 #: Entra's AADSTS codes -> (the field to fix, what to say).
@@ -104,7 +104,7 @@ def save(project, user, app_id: str, tenant_id: str, secret: str, workspace=None
         conn = Connection(owner=user, workspace=workspace, integration='teams', name='Teams')
     pub = {k: v for k, v in held.items() if k not in ('grant_expired', 'validation_error')}
     if held.get('app_id') != app_id:
-        pub = {k: v for k, v in pub.items() if k not in ('teams', 'service_url', 'rsc')}
+        pub = {k: v for k, v in pub.items() if k not in ('teams', 'service_url', 'rsc', 'groups')}
         conn.listened_at = None
     conn.public_config = {**pub, 'tenant_id': tenant_id, 'app_id': app_id,
                           'bot_name': pub.get('bot_name') or 'Varic'}  # fmt: skip

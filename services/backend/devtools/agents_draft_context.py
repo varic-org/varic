@@ -67,7 +67,8 @@ class Live:
 
     def connected(self) -> list[str]:
         """Everything connected, one id each: a recheck compares it with what was there before."""
-        return [*(k for k, ok in self.have.items() if ok), *(f'source:{s["id"]}' for s in self.sources),
+        return [*(k for k, ok in self.have.items() if ok and k != agents_templates.CHAT),
+                *(f'source:{s["id"]}' for s in self.sources),
                 *(f'tracker:{t}' for t in self.trackers)]  # fmt: skip
 
 

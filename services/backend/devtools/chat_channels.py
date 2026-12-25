@@ -83,6 +83,11 @@ def for_trigger(kind: str, config: dict | None = None) -> ChatChannel | None:
     )
 
 
+def names() -> str:
+    """Every chat app, as people call them: "Slack or Teams"."""
+    return ' or '.join(c.name for c in registry().values())
+
+
 def names_for(kind: str) -> str:
     """The chat apps a trigger kind can listen in, as people call them: "Slack or Teams"."""
     return ' or '.join(c.name for c in registry().values() if kind in c.trigger_kinds)

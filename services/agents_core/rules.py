@@ -21,6 +21,7 @@ KIND_WORDS = ('read', 'edit', 'shell', 'web')
 
 #: How much of a source READ's arguments its subject keeps. A change's are kept whole.
 SOURCE_ARGS = 300
+WATCH = 'starts reading every message in a channel'  # a chat app's watch tool
 
 ALWAYS = [
     {'pattern': 'git push *--force*', 'action': 'ask', 'why': 'rewrites shared history'},
@@ -42,11 +43,7 @@ DEFAULTS = [
     {'pattern': 'gh *', 'action': 'ask', 'why': 'acts on GitHub'},
     {'pattern': 'github: [!G]*', 'action': 'ask', 'why': 'changes something on GitHub'},
     {'pattern': 'schedule: repeat *', 'action': 'ask', 'why': 'runs the agent again and again'},
-    {
-        'pattern': 'slack: watch *',
-        'action': 'ask',
-        'why': 'starts reading every message in a channel',
-    },
+    *({'pattern': f'{app}: watch *', 'action': 'ask', 'why': WATCH} for app in ('slack', 'teams')),
 ]
 LONGEST = 100_000
 MOST = 1000
@@ -124,8 +121,9 @@ def _subjects(tool, args):
             queries = [queries] if isinstance(queries, str) else queries
             text = f'web: search {" | ".join(str(q) for q in queries)}'
         return 'web', text, [text]
-    if varic == 'slack_watch':
-        text = f'slack: watch {args.get("channel") or "this channel"}: {args.get("job") or ""}'
+    if varic in ('slack_watch', 'teams_watch'):
+        where = args.get('channel') or 'this channel'
+        text = f'{varic.split("_")[0]}: watch {where}: {args.get("job") or ""}'
         return kind, text, [text]
     path = args.get('file_path') or args.get('path') or args.get('notebook_path') or ''
     text = f'file:{path}' if path else json.dumps(args)

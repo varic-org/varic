@@ -79,7 +79,7 @@ export function OwnApp({ kind, scope, reconnect, onBack, onConnected }: OwnAppPr
     <Flex gap="8px" align="flex-start" fontSize="13px" color="fg.muted"><Box mt="2px"><Users size={14} /></Box>
       <Text as="span">You need to be able to create apps in your Slack workspace.{' '}
         <LinkButton onClick={() => void copyAdmin()}>Send these steps to your Slack admin</LinkButton></Text></Flex>
-    {copy && <Alert what={copy.what} fix={copy.fix} vendor="Slack" said={refusal?.slack || refusal?.missing.join(', ')}>
+    {copy && <Alert focus what={copy.what} fix={copy.fix} vendor="Slack" said={refusal?.slack || refusal?.missing.join(', ')}>
       {err === 'rejected' && <Button size="sm" variant="outline" onClick={() => { setErr(null); setStep(3) }}>Paste it again</Button>}
       {err === 'appscope' && <Button size="sm" variant="outline" onClick={() => { setErr(null); setStep(4) }}>Paste a new one</Button>}
       {err === 'scopes' && <><Button size="sm" variant="outline" onClick={() => void copyManifest()}><Copy size={13} />Copy updated manifest</Button>

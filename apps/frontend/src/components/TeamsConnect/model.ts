@@ -86,9 +86,36 @@ export function facts(s: TeamsConnection): [string, string][] {
     ['Serves', 'Team agents'], ['In teams', teamNames(s)]]
 }
 
+/** Not listening: what is wrong, the one fix, and its button. The tenant blocking channel read
+ *  is fixed by the Teams admin, so its button copies a note for them. */
+export const BLOCKED_CODE = 'channel_access_blocked'
+export function notListening(s: TeamsConnection): { what: string; fix: string; action: 'Copy admin note' | 'Reconnect' } {
+  if (s.code === BLOCKED_CODE) return { what: `Not listening — ${s.reason}`, action: 'Copy admin note',
+    fix: 'Ask your Teams admin to allow apps to read the channels they’re added to, then add Varic to the team again.' }
+  return { what: `Not listening — ${s.reason}`, fix: 'Your team’s agents can’t hear Teams until you reconnect.', action: 'Reconnect' }
+}
+export const ADMIN_NOTE_TOAST = 'Note copied — paste it to your Teams admin'
+export function adminNote(bot: string): string {
+  return `Please let our Teams app "${bot}" read the channels it is added to.
+
+${bot} is our team's AI assistant. When it is added to a team, Teams asks for resource-specific consent (RSC): read that team's channel messages, channel names and members, and the messages of chats it is added to. Nothing else in Microsoft 365. Our tenant blocks this today, so ${bot} can't hear its channels.
+
+1. Teams admin centre → Teams apps → Manage apps → Actions → Org-wide app settings → Resource-specific consent: let team owners give consent to apps (or allow it for ${bot}).
+2. A team owner then removes ${bot} from the team and adds it again, which grants the access.`
+}
+/** What a successful save says, from the status the server answered. */
+export const savedToast = (s: TeamsConnection) => `Teams connected · Team · ${badge(s).label}`
+
 // ── the trigger form ─────────────────────────────────────────────────────────────────
 /** A Teams channel id (a team's id is its General channel's). */
 export const isTeamsChannel = (id: string | undefined) => !!id?.startsWith('19:')
+/** A Teams channel as the picker and labels say it: "Engineering › General". */
+export const channelLabel = (team: string, channel: string) => `${team} › ${channel}`
+/** Every channel of every team the bot is in; a team Teams didn't list yet offers its General. */
+export function teamsChannels(s: TeamsConnection | null): { id: string; label: string; team: string }[] {
+  return (s?.teams ?? []).flatMap(t => (t.channels ?? [{ id: t.id, name: 'General' }])
+    .map(c => ({ id: c.id, label: channelLabel(t.name, c.name), team: t.name })))
+}
 export function triggerUse(s: TeamsConnection | null): TriggerUse {
   if (!s?.connected) return { tone: 'warn', title: 'No Teams connection for your team yet', sub: 'Team agents use the Team connection.',
     link: 'Connect Teams for your team in Integrations' }

@@ -59,3 +59,12 @@ test('what makes each kind ready to save', () => {
   assert.equal(ok('router', { routes: [{ name: ' ', agent_id: 9 }] }), false)
   assert.equal(!!triggerValid({ kind: 'schedule', agentId: 0, config, when: 'time', slackReady: true }), false, 'an agent runs it')
 })
+
+test('a match, watch or router in a Teams channel saves it and is valid once a chat app listens', () => {
+  const teams = { channel_id: '19:ops@thread.tacv2', channel_name: 'Engineering › Ops', words: ['down'], prompt: 'Check in', routes: [{ name: 'a', agent_id: 3 }] }
+  for (const kind of ['match', 'watch', 'router']) {
+    assert.equal(triggerBody({ kind, agentId: 3, config: teams, when: 'time' }).config.channel_id, '19:ops@thread.tacv2', kind)
+    assert.equal(triggerValid({ kind, agentId: 3, config: teams, when: 'time', slackReady: true }), true, kind)
+    assert.equal(triggerValid({ kind, agentId: 3, config: teams, when: 'time', slackReady: false }), false, kind)
+  }
+})

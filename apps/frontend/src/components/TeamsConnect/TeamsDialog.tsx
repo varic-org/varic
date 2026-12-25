@@ -1,6 +1,6 @@
 // The one place Teams is managed (Integrations › Microsoft Teams). Home: the Team connection and
 // "Who does this?". Setup: `TeamsSetup`'s guided steps.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Box, Button, Flex, Modal, ModalBody, ModalCloseButton, StatusBadge, Text, toaster } from '@varic/ui'
 import { ArrowDown } from '@varic/ui/icons'
 import { agentsTriggerService as service } from '../../services/agentsTriggerService'
@@ -9,7 +9,7 @@ import type { TeamsConnection } from '../../services/agentsTriggerTypes'
 import { extractError } from '../../utils/apiError'
 import { Spinner } from '../../pages/DevToolsPage/AgentsLocalTab/threadParts'
 import { Alert, Facts, KindIcon, UI, WhoDoes, copyText } from '../ChatConnect/parts'
-import { ADMIN_TOAST, FOR_LINE, READ_BODY, SUB, UNAVAILABLE, WHO, adminSteps, badge, facts } from './model'
+import { ADMIN_NOTE_TOAST, ADMIN_TOAST, FOR_LINE, READ_BODY, SUB, UNAVAILABLE, WHO, adminNote, adminSteps, badge, facts, notListening } from './model'
 import { TeamsSetup } from './TeamsSetup'
 import { downloadTeamsApp } from './useTeams'
 
@@ -35,14 +35,17 @@ function Connected({ s, scope, onSetup, onChanged }: {
     catch (e) { setError(extractError(e, 'Could not disconnect Teams.')) } finally { setBusy(false) }
   }
   const download = () => downloadTeamsApp(scope).catch(e => toaster.create({ description: extractError(e, 'Couldn’t download the Teams app.') }))
+  const broken = !s.listening && !s.waiting ? notListening(s) : null
   return <Flex direction="column" gap="12px">
     {s.waiting && <>
       <Text fontSize="13px">Add Varic to a team in Teams.</Text>
       <Text fontSize="12px" color="fg.muted">Already added? Check the messaging endpoint in Azure matches step 1.</Text>
       <Flex gap="8px" wrap="wrap"><Button size="sm" variant="outline" onClick={() => void download()}><ArrowDown size={13} />Download Teams app</Button>
         <Button size="sm" variant="ghost" onClick={() => onSetup(4)}>Show setup</Button></Flex></>}
-    {!s.listening && !s.waiting && <Alert what="Not listening" vendor="Microsoft" fix={s.reason}>
-      <Button size="sm" onClick={() => onSetup(3)}>Reconnect</Button></Alert>}
+    {broken && <Alert what={broken.what} vendor="Microsoft" fix={broken.fix}>
+      {broken.action === 'Copy admin note'
+        ? <Button size="sm" onClick={() => void copyText(adminNote(s.bot_name || 'Varic'), ADMIN_NOTE_TOAST)}>Copy admin note</Button>
+        : <Button size="sm" onClick={() => onSetup(3)}>Reconnect</Button>}</Alert>}
     {!s.waiting && <Facts rows={facts(s)} />}
     {s.listening && <Box>
       <Text textStyle="label" color="fg.muted" mb="6px">Add Varic to another team</Text>
@@ -63,10 +66,12 @@ function Connected({ s, scope, onSetup, onChanged }: {
 
 export function TeamsDialog({ open, onClose, scope, status, onChanged, start }: TeamsDialogProps) {
   const [setup, setSetup] = useState<1 | 3 | 4 | null>(null)
+  // A deep link opens setup once per opening, as soon as the status says Teams can be set up.
+  const linked = useRef(false)
   useEffect(() => {
-    if (!open) { setSetup(null); return }
-    if (start && status?.available && !status.connected) setSetup(1)
-  }, [open])
+    if (!open) { setSetup(null); linked.current = false; return }
+    if (start && !linked.current && status?.available && !status.connected) { linked.current = true; setSetup(1) }
+  }, [open, start, status?.available, status?.connected])
   const b = badge(status)
   const title = setup ? 'Your Teams bot' : 'Microsoft Teams'
   let body

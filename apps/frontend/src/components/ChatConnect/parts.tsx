@@ -1,5 +1,6 @@
 // The small pieces every chat app's dialog (Slack, Teams), the Agents card and the trigger form
 // share. A leaf: it imports nothing from the vendor directories.
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Box, Button, Flex, Text, toaster } from '@varic/ui'
 import { CircleAlert, Copy, Info, Laptop, Users } from '@varic/ui/icons'
@@ -23,10 +24,17 @@ export function Note({ children }: { children: ReactNode }) {
 }
 
 /** One failure: what happened, the one fix, its buttons, and the vendor's own word under Details. */
-export function Alert({ what, fix, vendor, said, children }: {
-  what: string; fix: ReactNode; vendor: string; said?: string; children?: ReactNode
+/** `focus`: take focus when it appears (a refusal after a save), so keyboard users land on it. */
+export function Alert({ what, fix, vendor, said, focus, children }: {
+  what: string; fix: ReactNode; vendor: string; said?: string; focus?: boolean; children?: ReactNode
 }) {
-  return <Flex role="alert" gap="10px" p="12px 14px" borderRadius="8px" bg="danger.subtle" color="danger.solid">
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!focus) return
+    const frame = requestAnimationFrame(() => ref.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [focus, what])
+  return <Flex ref={ref} tabIndex={-1} outline="none" role="alert" gap="10px" p="12px 14px" borderRadius="8px" bg="danger.subtle" color="danger.solid">
     <Box mt="2px" flexShrink={0}><CircleAlert size={16} /></Box>
     <Flex direction="column" gap="6px" flex="1" minW="0" color="fg.default">
       <Text fontWeight={600}>{what}</Text>

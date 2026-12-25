@@ -14,7 +14,7 @@ MAX_BODY = 1_000_000
 
 MIN_EVERY, MAX_EVERY = 5, 7 * 24 * 60
 MAX_PROMPT = 20_000
-MAX_CHANNEL = 80  # Slack's longest channel name
+MAX_CHANNEL = 320  # Teams' "Team › Channel": a team name runs to 256 characters, a channel's to 50
 MAX_ORIGIN = 200
 TIME = re.compile(r'([01]?\d|2[0-3]):[0-5]\d')
 CRON_PART = re.compile(r'(\*|\d+(-\d+)?)(/\d+)?')
@@ -26,7 +26,7 @@ def check(kind, config):
         raise ValueError(f'The prompt is text, at most {MAX_PROMPT} characters.')
     name = config.get('channel_name', '')
     if not isinstance(name, str) or len(name) > MAX_CHANNEL:
-        raise ValueError(f'A Slack channel name is text, at most {MAX_CHANNEL} characters.')
+        raise ValueError(f'A channel name is text, at most {MAX_CHANNEL} characters.')
     if config.get('approvals', '') not in ('', 'ask', 'auto', 'all'):
         raise ValueError("A trigger's approvals are ask, auto or all.")
     if kind == 'schedule':

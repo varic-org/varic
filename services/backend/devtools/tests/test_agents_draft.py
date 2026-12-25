@@ -216,7 +216,8 @@ class DraftTurnTests(DraftCase):
         self.assertIn('Review PRs in my repos', seen['prompt'])
         needs = r.json()['needs']
         self.assertEqual(
-            [(n['kind'], n['label']) for n in needs], [('tracker', 'Jira'), ('slack', 'Slack')]
+            [(n['kind'], n['label']) for n in needs],
+            [('tracker', 'Jira'), ('chat', 'Slack or Teams')],
         )
         self.assertEqual(r.json()['draft']['triggers'][0]['kind'], 'mention')
         self.slack = True
@@ -333,7 +334,7 @@ class DraftTurnTests(DraftCase):
                          (['read', 'ls', 'find'], ['o/web'], False, ['7']))  # fmt: skip
         self.assertEqual(got['triggers'], [{'kind': 'mention', 'config': {'prompt': 'p'}}])
         self.assertEqual([(n['kind'], n['label'], n['why']) for n in out['needs']],
-                         [('tracker', 'Jira', ''), ('slack', 'Slack', 'Its triggers listen in Slack.')])  # fmt: skip
+                         [('tracker', 'Jira', ''), ('chat', 'Slack or Teams', 'Its triggers listen in Slack or Teams.')])  # fmt: skip
         self.assertEqual(
             out['problems'],
             [

@@ -8,9 +8,10 @@ import { SCHEDULED_CHECK } from '../threadParts'
 export const KIND_ICON = { schedule: Clock, mention: AtSign, match: MessageSquare, router: Split, webhook: Plug, github: GitPullRequest, watch: Eye, check: Sparkles }
 
 /** `name`: the kind, as its card says it; `title`: the menu's line. */
-export const KINDS: { kind: CardKind; name: string; title: string; eg: (bot: string) => string }[] = [
+/** `apps`: the chat apps connected here ("Slack or Teams" when that is not known). */
+export const KINDS: { kind: CardKind; name: string; title: string; eg: (bot: string, apps: string) => string }[] = [
   { kind: 'schedule', name: 'Schedule', title: 'On a schedule', eg: () => 'Every weekday at 09:00' },
-  { kind: 'mention', name: 'Mention', title: 'When mentioned in chat', eg: bot => `@${bot} in Slack or Teams` },
+  { kind: 'mention', name: 'Mention', title: 'When mentioned in chat', eg: (bot, apps) => `@${bot} in ${apps}` },
   { kind: 'watch', name: 'Watch a channel', title: 'On new messages in a channel', eg: () => 'Every message in #alerts' },
   { kind: 'github', name: 'GitHub', title: 'When something happens on GitHub', eg: () => 'A pull request opens' },
   { kind: 'match', name: 'Message match', title: 'When a message matches', eg: () => 'Words like “outage” in #support' },
@@ -22,14 +23,16 @@ export type Choice = CardKind | 'check'
 
 interface KindMenuProps {
   bot: string
+  /** The chat apps connected here; the examples name only those. */
+  apps?: string
   /** Offer the Scheduled check too (an agent has at most one). */
   check: boolean
   onPick: (kind: Choice) => void
   children: ReactElement
 }
 
-export function KindMenu({ bot, check, onPick, children }: KindMenuProps) {
-  const items = [...KINDS.map(k => ({ value: k.kind as Choice, title: k.title, eg: k.eg(bot) })),
+export function KindMenu({ bot, apps, check, onPick, children }: KindMenuProps) {
+  const items = [...KINDS.map(k => ({ value: k.kind as Choice, title: k.title, eg: k.eg(bot, apps || 'Slack or Teams') })),
     ...(check ? [{ value: 'check' as Choice, title: SCHEDULED_CHECK, eg: 'Looks on its own, read only, and suggests' }] : [])]
   return <Menu positioning={{ placement: 'bottom-start' }}>
     <MenuTrigger asChild>{children}</MenuTrigger>

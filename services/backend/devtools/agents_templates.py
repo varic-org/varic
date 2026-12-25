@@ -21,7 +21,8 @@ from .models import Agent
 from .utility_llm import NO_AI, writer
 
 NEED_ORDER = get_args(Need)
-HINTS = {'slack': 'Connect Slack first.'}
+#: The need any chat app meets (Slack or Teams).
+CHAT = 'chat'
 NO_REPOS = 'Choose the repo this agent works on.'
 #: Why there is no AI to run on (`Ai.gap`), for an agent with no project.
 GAPS = {
@@ -82,8 +83,14 @@ class Missing(Exception):
         gaps = PROJECT_GAPS if ctx.project is not None else GAPS
         need = missing[0]
         super().__init__(gaps[gap] if need == 'provider'
-                         else agents_github.no_github() if need == 'github' else HINTS[need])  # fmt: skip
+                         else agents_github.no_github() if need == 'github' else hint(need))  # fmt: skip
         self.missing = missing
+
+
+def hint(need: str) -> str:
+    """What to connect for a missing chat need."""
+    app = chat_channels.names() if need == CHAT else chat_channels.registry()[need].name
+    return f'Connect {app} first.'
 
 
 def _have(ctx, ai: Ai) -> dict[str, bool]:
@@ -91,7 +98,8 @@ def _have(ctx, ai: Ai) -> dict[str, bool]:
     team's in the cloud, the person's own on this computer); the agent picks its repos."""
     chats = {c.id: c.connection(ctx.project, ctx.workspace) is not None
              for c in chat_channels.registry().values()}  # fmt: skip
-    return {'provider': not ai.gap, **chats, 'github': bool(agents_github.token(ctx))}
+    return {'provider': not ai.gap, **chats, CHAT: any(chats.values()),
+            'github': bool(agents_github.token(ctx))}  # fmt: skip
 
 
 def _lacks(t: Template, have: dict[str, bool]) -> list[str]:

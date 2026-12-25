@@ -37,7 +37,9 @@ export const agentsTriggerService = {
       { params: scope }).then(r => r.data),
   slackApprovers: (scope: SlackScope, approvers: string): Promise<SlackConnection> =>
     api.put(`/api/agents/slack/approvers/`, { approvers }, { params: scope }).then(r => r.data),
-  teams: (scope: ChatScope): Promise<TeamsConnection> => api.get('/api/agents/teams/', { params: scope }).then(r => r.data),
+  /** With `channels`, each team lists its channels (the trigger picker asks Teams for them). */
+  teams: (scope: ChatScope, opts: { channels?: boolean } = {}): Promise<TeamsConnection> =>
+    api.get('/api/agents/teams/', { params: { ...scope, ...(opts.channels ? { channels: true } : {}) } }).then(r => r.data),
   /** The workspace's own Teams bot; all three blank disconnects. A refusal is a 400 carrying a
    *  `TeamsRefusal`. */
   connectTeams: (scope: ChatScope, app_id: string, tenant_id: string, secret: string): Promise<TeamsConnection> =>

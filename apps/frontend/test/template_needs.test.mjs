@@ -125,6 +125,17 @@ test('Slack, a source and a tracker connect over the page too', () => {
   assert.deepEqual(navigated, [])
 })
 
+test('a chat need is Slack or Teams: either sets it up, over the page', () => {
+  navigated.length = 0
+  const m = mount(Needs, { ...base, needs: ['chat'], missing: ['chat'], gap: '' })
+  assert.match(text(m.tree), /Slack or Teams.*The agent talks where your team chats — Slack or Microsoft Teams\./)
+  all(row(m.tree, 'chat'), 'Button', /^Set up Slack$/)[0].props.onClick()
+  assert.equal(placed(m).slack, 'computer')
+  all(row(m.tree, 'chat'), 'Button', /^Set up Teams$/)[0].props.onClick()
+  assert.deepEqual(placed(m), { title: 'Connect Teams', section: 'teams', projectId: null })
+  assert.deepEqual(navigated, [])
+})
+
 test('agentScope has no plane filter: a workspace\'s projects all run where it does', async () => {
   assert.equal('placeable' in await load(`${DIR}agentScope.ts`), false)
 })

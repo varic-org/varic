@@ -1,5 +1,6 @@
 """Teams' agent path: which workspace connection a Teams bot or tenant is, and the inbox's Teams
-resolver -- which agent a message is for, which chat (its thread), and what it tells the agent.
+resolver's shared parts -- which chat a message goes on in (its thread) and what it tells the
+agent (`agents_teams_route` picks the trigger).
 A workspace holds one Teams tenant, and a tenant one workspace (R617)."""
 
 from __future__ import annotations
@@ -9,10 +10,13 @@ from django.utils import timezone
 from agents_core import triggers as shared
 
 from . import agents_inbox as inbox
-from . import teams_client
+from . import agents_teams_read, teams_client
 from .chat_channels import ANY, agents_of
 from .models import AgentEvent, AgentTrigger, AgentTurn
 
+WATCH_REMINDER = (
+    'Reply only if it needs attention from you, given your job. Otherwise answer exactly NOTHING.'
+)
 NOT_YOURS = ('This message is addressed to someone else, not you. Answer exactly NOTHING unless it '
              'also asks you something.')  # fmt: skip
 
@@ -81,24 +85,10 @@ def app_elsewhere(app_id: str, workspace) -> bool:
     return _elsewhere(workspace, public_config__app_id=app_id)
 
 
-def resolve(event) -> inbox.Addressed:
-    """The inbox's Teams resolver. A thread with an agent's chat goes on in it; a mention or a
-    direct message starts the agent whose trigger owns the channel, or one set for any."""
-    body = event.payload
-    conn = for_tenant(body.get('tenant'))
-    if conn is None:
-        raise inbox.Drop('No Teams connection here takes it.')
-    if to := _to_thread_agent(conn, body):
-        return to
-    found = _triggers(conn, body.get('channel') or '') if body.get('tagged') else []
-    if not found:
-        raise inbox.Drop('No agent takes this message.')
-    return _address(conn, max(found, key=lambda t: t.pk), body)
-
-
-def _triggers(conn, channel):
+def triggers(conn, channel, kinds):
+    """The live triggers of `kinds` in `channel`, those naming it before those set for any."""
     found = list(AgentTrigger.objects.filter(
-        agents_of(conn), kind='mention', enabled=True, config__channel_id__in=[channel, ANY],
+        agents_of(conn), kind__in=kinds, enabled=True, config__channel_id__in=[channel, ANY],
     ).select_related('agent__project'))  # fmt: skip
     return [t for t in found if t.config.get('channel_id') == channel] or found
 
@@ -107,7 +97,9 @@ def _target(body) -> dict:
     return {'conversation': body.get('conversation') or ''}
 
 
-def _to_thread_agent(conn, body) -> inbox.Addressed | None:
+def to_thread_agent(conn, body, found=()) -> inbox.Addressed | None:
+    """The agent whose chat this thread is goes on in it; `found`: the triggers this message
+    caught, one of which speaks for a thread no trigger started."""
     target = _target(body)
     last = (AgentTurn.objects.filter(agents_of(conn), reply_to=target)
             .select_related('agent__project', 'trigger').order_by('-id').first())  # fmt: skip
@@ -118,12 +110,20 @@ def _to_thread_agent(conn, body) -> inbox.Addressed | None:
                 .select_related('agent__project', 'trigger').order_by('-id').first())  # fmt: skip
     if last is None:
         return None
-    t = last.trigger if last.trigger and 'session' not in last.trigger.config else None
+    mine = last.trigger if last.trigger and 'session' not in last.trigger.config else None
+    t = mine or (found[0] if found else None)
     if t and t.config.get('skip_others') and _for_someone_else(body):
         raise inbox.Drop('It is for someone else in the thread.')
-    if not body.get('tagged') and t and t.quiet:
+    if not body.get('tagged') and (by := mine or _starter(last.agent, target)) and by.quiet:
         raise inbox.Drop('The agent works quietly here: mention it to talk to it.')
-    return _address(conn, t, body, agent=last.agent)
+    return address(conn, t, body, agent=last.agent)
+
+
+def _starter(agent, target):
+    """What started the agent in this thread, when its last run there has no trigger of its own."""
+    turns = AgentTurn.objects.filter(agent=agent, reply_to=target, trigger__isnull=False)
+    turn = turns.exclude(trigger__config__has_key='session').select_related('trigger').last()
+    return turn and turn.trigger
 
 
 def _for_someone_else(body) -> bool:
@@ -142,18 +142,23 @@ def where(body) -> str:
             'groupChat': 'In a Teams group chat'}.get(body.get('kind'), 'In a Teams channel')  # fmt: skip
 
 
-def _address(conn, t, body, agent=None) -> inbox.Addressed:
+def address(conn, t, body, agent=None) -> inbox.Addressed:
     """This message, said to `agent` (the trigger's own by default). A thread is one chat; a
-    direct message conversation is one chat too."""
+    direct message conversation is one chat too; a watch hears its channel in one chat."""
     agent = agent or t.agent
     target = _target(body)
-    prompt = f'{body.get("name") or "someone"}: {body.get("text") or "Hello"}'
-    not_yours = _for_someone_else(body)
-    if not_yours:
-        prompt += f'\n\n({NOT_YOURS})'
+    tagged = bool(body.get('tagged'))
+    who, said = body.get('name') or 'someone', body.get('text') or 'Hello'
+    one_chat = bool(t and t.one_chat and not tagged)
+    not_yours = not one_chat and _for_someone_else(body)
+    if one_chat:
+        prompt = f'New message in the channel from {who}:\n{said}\n\n({WATCH_REMINDER})'
+    else:
+        prompt = f'{who}: {said}' + (f'\n\n({NOT_YOURS})' if not_yours else '')
+    if not one_chat or not body.get('top'):
+        prompt = agents_teams_read.thread_prefix(conn, body) + prompt
     origin = {'personal': 'Teams DM', 'groupChat': 'Teams chat'}.get(body.get('kind'),
                                                                     'Teams channel')  # fmt: skip
-    tagged = bool(body.get('tagged'))
     if t:
         AgentTrigger.objects.filter(pk=t.pk).update(last_fired_at=timezone.now())
     if tagged:

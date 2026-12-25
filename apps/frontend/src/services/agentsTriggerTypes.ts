@@ -122,11 +122,15 @@ export interface TeamsConnection {
   waiting: boolean
   /** Why not listening, in words; '' when listening. */
   reason: string
+  /** The reason's stable name: `channel_access_blocked` (the tenant blocks channel read; the fix
+   *  is the Teams admin's), `waiting`, `reconnect`, or '' when listening. */
+  code: '' | 'waiting' | 'channel_access_blocked' | 'reconnect'
   app_id: string
   tenant_id: string
   bot_name: string
-  /** The teams the bot was added to. A team's id is also its General channel's. */
-  teams: { id: string; name: string }[]
+  /** The teams the bot was added to. A team's id is also its General channel's. Asked with
+   *  `channels`, each lists its channels. */
+  teams: { id: string; name: string; channels?: { id: string; name: string }[] }[]
   heard_at: string
 }
 /** A save Microsoft (or its shape) refused: which part to fix, and Microsoft's own word. */

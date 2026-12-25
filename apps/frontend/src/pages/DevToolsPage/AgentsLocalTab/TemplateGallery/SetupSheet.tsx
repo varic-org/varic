@@ -5,7 +5,8 @@ import { agentsLocalService as service } from '../../../../services/agentsLocalS
 import { agentsTriggerService, type SlackScope } from '../../../../services/agentsTriggerService'
 import { pageHandle } from '../../../../components/SlackConnect/useSlack'
 import type { AgentScope, AgentTemplate, TemplateCreated, TemplateInput, TemplateInputValue } from '../../../../services/agentsLocalTypes'
-import type { SlackConnection } from '../../../../services/agentsTriggerTypes'
+import type { SlackConnection, TeamsConnection } from '../../../../services/agentsTriggerTypes'
+import { teamsChannels } from '../../../../components/TeamsConnect/model'
 import { extractError } from '../../../../utils/apiError'
 import { ModelPicker } from '../../../../components/ModelPicker'
 import { useAgentModelPicker } from '../agentModels'
@@ -27,6 +28,7 @@ const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 export function SetupSheet({ template, scope, onBack, onRecheck, onCreated }: SetupSheetProps) {
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(template.inputs.map(i => [i.key, i.default])))
   const [slack, setSlack] = useState<SlackConnection | null>(null)
+  const [teams, setTeams] = useState<TeamsConnection | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [slackError, setSlackError] = useState('')
@@ -42,14 +44,18 @@ export function SetupSheet({ template, scope, onBack, onRecheck, onCreated }: Se
   const missing = [...(choosing && pick.provider ? template.missing.filter(n => n !== 'provider') : template.missing),
     ...(github && !repos.length && !('project_id' in scope) ? ['github' as const] : [])]
   const wantsSlack = template.inputs.some(i => i.kind === 'slack_channel')
-  const slackMissing = template.missing.includes('slack')
+  // The channel can be Slack's or Teams': either one meets the template's chat need.
+  const slackMissing = template.missing.includes('chat')
   const place = 'project_id' in scope ? { project_id: scope.project_id } : { workspace_id: scope.workspace_id }
   const slackScope = useMemo((): SlackScope => 'project_id' in scope ? scope : scope.workspace_id != null ? { workspace_id: scope.workspace_id } : {}, [scope])
   useEffect(() => {
     if (!wantsSlack || slackMissing || !slackScope) return
     setSlackError('')
     agentsTriggerService.slack(slackScope, { channels: true }).then(setSlack).catch(e => setSlackError(extractError(e, 'Could not load Slack channels.')))
+    agentsTriggerService.teams(slackScope, { channels: true }).then(setTeams).catch(() => setTeams(null))
   }, [wantsSlack, slackMissing, slackScope, slackTry])
+  const channels = [...(slack?.listening ? slack.channels.map(c => ({ id: c.id, name: c.name, label: `#${c.name}` })) : []),
+    ...(teams?.listening ? teamsChannels(teams).map(c => ({ id: c.id, name: c.label, label: c.label })) : [])]
 
   const bot = slack?.bot_user || pageHandle()
   const set = (key: string, value: string) => setValues(v => ({ ...v, [key]: value }))
@@ -59,7 +65,7 @@ export function SetupSheet({ template, scope, onBack, onRecheck, onCreated }: Se
     setError('')
     const inputs: Record<string, TemplateInputValue> = {}
     for (const i of template.inputs) {
-      const channel = slack?.channels.find(c => c.id === values[i.key])
+      const channel = channels.find(c => c.id === values[i.key])
       inputs[i.key] = i.kind === 'slack_channel' && channel ? { id: channel.id, name: channel.name } : values[i.key]
     }
     const ai = choosing && pick.provider ? { provider: pick.provider, model: pick.model, effort: pick.effort } : {}
@@ -69,9 +75,9 @@ export function SetupSheet({ template, scope, onBack, onRecheck, onCreated }: Se
   }
 
   const control = (i: TemplateInput) => i.kind === 'slack_channel'
-    ? <OptionSelect value={values[i.key]} disabled={busy || slackMissing || !slack} aria-label={i.label} onValueChange={v => set(i.key, v)}
-      placeholder={slackMissing ? 'Connect Slack first' : slack?.channels.length === 0 ? `No channels yet · invite @${bot}` : 'Choose a channel'}
-      items={slack?.channels.map(c => ({ value: c.id, label: `#${c.name}` })) ?? []} />
+    ? <OptionSelect value={values[i.key]} disabled={busy || slackMissing || !channels.length} aria-label={i.label} onValueChange={v => set(i.key, v)}
+      placeholder={slackMissing ? 'Connect Slack or Teams first' : !channels.length ? (slack?.listening ? `No channels yet · invite @${bot}` : 'No channels yet') : 'Choose a channel'}
+      items={channels.map(c => ({ value: c.id, label: c.label }))} />
     : i.kind === 'time'
       ? <Input type="time" w="140px" aria-label={i.label} disabled={busy} value={values[i.key]} onChange={e => set(i.key, e.target.value)} />
       : <Input aria-label={i.label} disabled={busy} value={values[i.key]} onChange={e => set(i.key, e.target.value)} />
@@ -90,7 +96,8 @@ export function SetupSheet({ template, scope, onBack, onRecheck, onCreated }: Se
       <Text fontSize="14px" color="fg.muted" lineHeight="1.6">{template.blurb}</Text>
       {template.inputs.length > 0 && <Flex direction="column" gap="14px" p="16px" borderWidth="1px" borderColor="border.default" borderRadius="14px">
         {template.inputs.map(i => <Field key={i.key} label={i.label}>{control(i)}</Field>)}
-        {wantsSlack && !slackMissing && <Text fontSize="12.5px" color="fg.muted">Not listed? Invite @{bot} to the channel in Slack.</Text>}
+        {wantsSlack && !slackMissing && <Text fontSize="12.5px" color="fg.muted">
+          {[slack?.listening && `Not listed? Invite @${bot} to the channel in Slack.`, teams?.listening && 'Not listed? Add Varic to that team in Teams.'].filter(Boolean).join(' ')}</Text>}
       </Flex>}
       <Needs needs={template.needs} missing={missing} gap={template.provider_gap} scope={scope} onRecheck={onRecheck}
         repoPicker={github ? <AgentRepos scope={scope} value={repos} onChange={setRepos} disabled={busy} /> : undefined}

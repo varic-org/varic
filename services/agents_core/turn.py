@@ -32,7 +32,8 @@ from .proc import Proc
 from .trace import NULL
 
 TURN_TIMEOUT = 15 * 60
-SPEAKS = ('slack_post', 'slack_react')  # a turn one of these did may end with no answer on purpose
+# A turn one of these did may end with no answer on purpose.
+SPEAKS = ('slack_post', 'slack_react', 'teams_post', 'teams_react')
 
 
 def parts(given, usage) -> dict:

@@ -49,9 +49,11 @@ def teams_messages(request):
 
 
 @router.get('/teams/')
-def teams(request, project_id: int | None = None, workspace_id: int | None = None):
+def teams(request, project_id: int | None = None, workspace_id: int | None = None,
+          channels: bool = False):  # fmt: skip
+    """The connection's state; with `channels`, each team's channels for the trigger picker."""
     project, workspace = _scope(request, project_id, workspace_id)
-    return teams_status.status(project, workspace)
+    return teams_status.status(project, workspace, channels)
 
 
 @router.put('/teams/')

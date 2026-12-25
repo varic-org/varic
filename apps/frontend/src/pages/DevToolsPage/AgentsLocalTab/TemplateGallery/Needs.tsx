@@ -57,6 +57,8 @@ export function useNeedFix({ scope, runs, onRecheck, onConnected }: Pick<NeedsPr
   const run: Record<TemplateNeed, (label?: string) => void> = {
     provider: () => void connect.connectAny().then(onConnected),
     slack: open({ title: 'Connect Slack', slack: runs === 'computer' ? 'computer' : 'cloud', projectId }),
+    teams: open({ title: 'Connect Teams', section: 'teams', projectId: null }),
+    chat: open({ title: 'Connect Slack', slack: runs === 'computer' ? 'computer' : 'cloud', projectId }),
     source: open({ title: 'Connect a source', section: 'sources', projectId: null }),
     // GitHub Issues is the GitHub connection; every other tracker is connected for the whole workspace.
     tracker: (label = '') => /^\s*github\b/i.test(label) ? github()
@@ -77,13 +79,16 @@ export function Needs({ needs, missing, gap, scope, picker, repoPicker, onRechec
   const connectGithub = action('Connect GitHub', run.github)
   const detail: Record<TemplateNeed, string> = {
     provider: gap ? AI[gap][projectId === null ? 0 : 1] : '',
+    chat: 'The agent talks where your team chats — Slack or Microsoft Teams.',
     slack: 'The agent talks through your Slack workspace.',
+    teams: 'The agent talks through your Microsoft Teams.',
     github: repoPicker ? GITHUB_DETAIL.repos : GITHUB_DETAIL[whose],
     source: 'Connect it in Integrations, then the agent can look things up there.',
     tracker: 'Connect Linear or Jira, where it creates tickets.',
   }
   const remedy: Record<TemplateNeed, ReactNode> = {
-    provider: ai, slack: action('Set up Slack', run.slack), github: repoPicker ? null : connectGithub,
+    provider: ai, slack: action('Set up Slack', run.slack), teams: action('Set up Teams', run.teams),
+    chat: <>{action('Set up Slack', run.slack)}{action('Set up Teams', run.teams)}</>, github: repoPicker ? null : connectGithub,
     source: action('Connect a source', run.source), tracker: action('Connect a tracker', run.tracker),
   }
   // The repo picker sits under the words: it is wider than a button.

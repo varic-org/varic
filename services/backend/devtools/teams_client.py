@@ -33,23 +33,24 @@ class TeamsError(Exception):
         self.code, self.status = code, status
 
 
-def _cache_key(tenant, app_id, secret) -> str:
-    return 'teams-token:' + hashlib.sha256(f'{tenant}:{app_id}:{secret}'.encode()).hexdigest()[:24]
+def _cache_key(tenant, app_id, secret, scope) -> str:
+    said = f'{tenant}:{app_id}:{secret}:{scope}'
+    return 'teams-token:' + hashlib.sha256(said.encode()).hexdigest()[:24]
 
 
-def token(tenant: str, app_id: str, secret: str, fresh: bool = False) -> str:
-    """The bot's Bot Connector token, kept until a minute before it expires. TeamsError when
-    Entra refuses: its AADSTS code says which part is wrong."""
+def token(tenant: str, app_id: str, secret: str, fresh: bool = False, scope: str = SCOPE) -> str:
+    """The bot's token for `scope` (the Bot Connector's, or Graph's), kept until a minute before
+    it expires. TeamsError when Entra refuses: its AADSTS code says which part is wrong."""
     from django.core.cache import cache
 
-    key = _cache_key(tenant, app_id, secret)
+    key = _cache_key(tenant, app_id, secret, scope)
     if not fresh and (hit := cache.get(key)):
         return hit
     try:
         resp = requests.post(
             LOGIN.format(tenant=quote(tenant, safe='')),
             data={'grant_type': 'client_credentials', 'client_id': app_id,
-                  'client_secret': secret, 'scope': SCOPE},
+                  'client_secret': secret, 'scope': scope},
             timeout=TIMEOUT,
         )  # fmt: skip
         body = resp.json()
@@ -69,11 +70,11 @@ BROKEN = {'7000222': 'Reconnect Teams: the client secret has expired.',
           '700016': 'Reconnect Teams: Microsoft no longer knows this bot’s App ID.'}  # fmt: skip
 
 
-def for_conn(conn, fresh: bool = False) -> str:
+def for_conn(conn, fresh: bool = False, scope: str = SCOPE) -> str:
     pub, secret = conn.public_config or {}, conn.secret_config or {}
     try:
         return token(pub.get('tenant_id', ''), pub.get('app_id', ''),
-                     secret.get('client_secret', ''), fresh)  # fmt: skip
+                     secret.get('client_secret', ''), fresh, scope)  # fmt: skip
     except TeamsError as exc:
         if why := BROKEN.get(exc.code):
             conn.listen_error = why
@@ -100,6 +101,17 @@ def call(conn, method: str, path: str, json: dict | None = None) -> requests.Res
     return resp
 
 
+def read(conn, path: str) -> dict:
+    """A Bot Connector GET, as JSON."""
+    resp = call(conn, 'GET', path)
+    if resp.status_code >= 300:
+        raise TeamsError(f'Teams refused: HTTP {resp.status_code}', status=resp.status_code)
+    try:
+        return resp.json()
+    except ValueError:
+        raise TeamsError('Teams answered with something that is not JSON.') from None
+
+
 def microsoft(url: str) -> bool:
     """An https address on Microsoft's Bot Connector hosts."""
     parts = urlparse(url)
@@ -122,6 +134,17 @@ def send(conn, conversation: str, activity: dict) -> None:
     if resp.status_code >= 300:
         raise TeamsError(f'Teams refused the message: HTTP {resp.status_code}',
                          status=resp.status_code)  # fmt: skip
+
+
+def post_new(conn, channel: str, text: str) -> None:
+    """A new post (its own thread) in a channel of a team the bot is in."""
+    body = {'isGroup': True, 'channelData': {'channel': {'id': channel}},
+            'activity': {'type': 'message', 'text': text, 'textFormat': 'markdown'}}  # fmt: skip
+    resp = call(conn, 'POST', '/v3/conversations', body)
+    if resp.status_code >= 300:
+        raise TeamsError(
+            f'Teams refused the post: HTTP {resp.status_code}', status=resp.status_code
+        )
 
 
 def say(conn, conversation: str, text: str) -> None:

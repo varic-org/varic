@@ -14,6 +14,8 @@ from .agents_draft_context import TRIGGER_KINDS, Live, live
 from .agents_draft_parse import parse, picks
 from .agents_draft_prompt import NEED_KINDS, conversation, system
 from .agents_draft_words import refused, unusable
+from .agents_templates import CHAT
+from .chat_channels import ANY
 
 SURFACE = 'agent_draft'
 MAX_TOKENS = 4096
@@ -24,8 +26,7 @@ UNREADABLE = "The AI's {} came back broken. Ask it to try again."
 UNCLEAR = 'it could not be read'
 FLAGS = ('network', 'sandbox', 'worktree')
 CHOICES = {'approvals': agents.APPROVALS, 'effort': agents.EFFORTS}
-NEED_LABELS = {'provider': 'An AI provider', 'github': 'GitHub', 'slack': 'Slack'}
-NEED_WHY = {'github': 'It works on GitHub repos.', 'slack': 'Its triggers listen in Slack.'}
+
 #: "Read files" on the form: an agent that cannot open its working folder cannot do much.
 READ_FILES = ('read', 'ls', 'find')
 #: What each setting must be, as JSON; one of another shape is left as the form has it.
@@ -264,6 +265,18 @@ def _in_channel(config: dict, lv: Live) -> dict:
     return {**rest, 'channel_id': channel, 'channel_name': known[channel]}
 
 
+def need_labels() -> dict[str, str]:
+    """The needs Varic can tell are met, by kind; a chat app's from the registry."""
+    return {'provider': 'An AI provider', 'github': 'GitHub', CHAT: chat_channels.names(),
+            **{c.id: c.name for c in chat_channels.registry().values()}}  # fmt: skip
+
+
+def _why(kind: str) -> str:
+    if kind == 'github':
+        return 'It works on GitHub repos.'
+    return f'Its triggers listen in {need_labels()[kind]}.'
+
+
 def _triggers(value, agent, lv: Live, problems, needs) -> list:
     kept = []
     for t in value:
@@ -286,8 +299,9 @@ def _triggers(value, agent, lv: Live, problems, needs) -> list:
         except (ValueError, TypeError) as exc:
             problems.append(refused(kind, config, exc))
             continue
-        if channel and not lv.have[channel.id]:
-            needs.append(channel.id)
+        need = channel and (channel.id if config.get('channel_id') not in (None, '', ANY) else CHAT)
+        if need and not lv.have[need]:
+            needs.append(need)
         kept.append({'kind': kind, 'config': config})
     return kept
 
@@ -295,7 +309,7 @@ def _triggers(value, agent, lv: Live, problems, needs) -> list:
 def _met(kind: str, label: str, lv: Live) -> bool:
     """A need by that name is connected already: a source or a tracker goes by its own name, and a
     need naming no tracker is met by any."""
-    if kind in NEED_LABELS:
+    if kind in need_labels():
         return lv.have[kind]
     said = lambda n: n and re.search(rf'\b{re.escape(n)}\b', label, re.IGNORECASE)
     if kind == 'tracker':
@@ -317,16 +331,16 @@ def _needs(value, implied: list[str], lv: Live) -> list[dict]:
         if kind not in NEED_KINDS:
             continue
         label, why = (n[k].strip() if isinstance(n.get(k), str) else '' for k in ('label', 'why'))
-        label = (label or NEED_LABELS.get(kind, ''))[:80]
+        label = (label or need_labels().get(kind, ''))[:80]
         if kind not in implied and _met(kind, label, lv):
             continue
-        key = kind if kind in NEED_LABELS else (kind, label.lower())
+        key = kind if kind in need_labels() else (kind, label.lower())
         if label and key not in seen:
             seen.add(key)
             out.append({'kind': kind, 'label': label, 'why': why[:200]})
     for kind in implied:
         if kind not in seen:
             seen.add(kind)
-            why = lv.provider_gap if kind == 'provider' else NEED_WHY[kind]
-            out.append({'kind': kind, 'label': NEED_LABELS[kind], 'why': why})
+            why = lv.provider_gap if kind == 'provider' else _why(kind)
+            out.append({'kind': kind, 'label': need_labels()[kind], 'why': why})
     return out[:MOST_NEEDS]

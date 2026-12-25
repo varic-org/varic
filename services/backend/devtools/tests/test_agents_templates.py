@@ -93,7 +93,7 @@ class TemplateApiTests(AgentCase):
             r = self.get_catalog()
         self.assertEqual([t['key'] for t in r.json()], list(TEMPLATES))
         with GITHUB:
-            self.assertEqual(self.missing(), {'slack-helper': ['slack'], 'release-notes': [],
+            self.assertEqual(self.missing(), {'slack-helper': ['chat'], 'release-notes': [],
                                               'pr-reviewer': []})  # fmt: skip
         with SLACK, mock.patch('devtools.agents_github.token', return_value=''):
             self.assertEqual(self.missing(), {'slack-helper': [], 'release-notes': ['github'],
@@ -216,7 +216,7 @@ class TemplateApiTests(AgentCase):
         r = self.make('slack-helper', {'channel': CHANNEL})
         self.assertEqual(
             (r.status_code, r.json()),
-            (409, {'detail': 'Connect Slack first.', 'missing': ['slack']}),
+            (409, {'detail': 'Connect Slack or Teams first.', 'missing': ['chat']}),
         )
         self.assertEqual(Agent.objects.count(), 1)
 
