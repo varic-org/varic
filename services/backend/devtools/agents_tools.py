@@ -24,7 +24,7 @@ def runner(name: str):
     from .extension import agent as extension_agent
 
     for channel in chat_channels.registry().values():
-        if name.startswith(channel.tool_prefix):
+        if channel.tool and name.startswith(channel.tool_prefix):
             return channel.tool
     named = {
         'schedule_run': agents_jobs.tool,

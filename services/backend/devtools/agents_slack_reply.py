@@ -8,10 +8,10 @@ from agents_core import routing
 
 from . import agents_slack as slack
 from . import agents_slack_out, agents_slack_text
+from .chat_pieces import SILENT  # noqa: F401
 from .models import AgentEvent, AgentTrigger, AgentTurn
 
 log = logging.getLogger('varic.devtools')
-SILENT = 'I gave no answer to a message that needed one. Ask again, or put it another way.'
 
 
 def reply(turn: AgentTurn) -> None:

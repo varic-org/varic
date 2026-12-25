@@ -44,8 +44,8 @@ def validate(data, *, partial=False) -> None:
     if 'token_hash' in config and kind != 'webhook':
         raise ValueError('Only a webhook has a URL token.')
     shared.check(kind, config)
-    if (channel := chat_channels.for_trigger(kind)) and not config.get('channel_id'):
-        raise ValueError(f'Pick a {channel.name} channel.')
+    if chat_channels.for_trigger(kind) and not config.get('channel_id'):
+        raise ValueError(f'Pick a {chat_channels.names_for(kind)} channel.')
     if kind == 'router':
         shared.check_routes(config)
 

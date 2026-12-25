@@ -134,6 +134,9 @@ INTEGRATION_KEYS = {
     #: `app_id` by `devtools.slack_own_app` (a row Add to Slack made). `approvers` is the
     #: connection card's saved setting.
     'slack': frozenset({'approvers', 'team_id', 'installed_by', 'app_id'}),
+    #: `tenant_id`/`app_id` pick the row an inbound Teams request is for (`agents_teams`).
+    #: What Teams sends (service URL, teams) is kept by `devtools.teams_setup.bind`.
+    'teams': frozenset({'tenant_id', 'app_id'}),
 }
 
 

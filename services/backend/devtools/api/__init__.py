@@ -191,6 +191,7 @@ from . import change_password as api_change_password  # noqa: E402, F401
 from . import invite_join as api_invite_join  # noqa: E402, F401
 from . import conversations_context as api_conversations_context  # noqa: E402, F401
 from . import agents_turns as api_agents_turns  # noqa: E402, F401
+from . import agents_teams as api_agents_teams  # noqa: E402, F401
 
 # isort: on
 

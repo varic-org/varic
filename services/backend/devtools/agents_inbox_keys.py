@@ -14,6 +14,13 @@ def slack(kind: str, team, channel, ts, edited_from: str | None = None) -> str:
     return f'{kind}:{team}:{channel}:{ts}:{was}'
 
 
+def teams(tenant, conversation, activity_id) -> str:
+    """Teams retries a delivery it got no quick answer to, with the same activity id. A
+    conversation id can run past the column, so it goes in hashed."""
+    conv = hashlib.sha256(conversation.encode()).hexdigest()[:32]
+    return f'{tenant}:{activity_id[: MOST - 80]}:{conv}'
+
+
 def webhook(trigger_id: int, delivery: str) -> str:
     return f'{trigger_id}:{delivery[:MOST]}' if delivery else ''
 

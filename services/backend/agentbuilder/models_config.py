@@ -90,11 +90,13 @@ class Connection(TimestampedModel):
         ordering = ['integration', 'name']
         verbose_name_plural = 'connections'
         constraints = [
-            # A workspace holds ONE GitHub connection and ONE Slack team (R617).
+            # A workspace holds ONE GitHub connection, ONE Slack team and ONE Teams tenant (R617).
             models.UniqueConstraint(
                 fields=['workspace', 'integration'],
-                condition=models.Q(project__isnull=True, integration__in=['github', 'slack']),
-                name='one_github_or_slack_per_workspace',
+                condition=models.Q(
+                    project__isnull=True, integration__in=['github', 'slack', 'teams']
+                ),
+                name='one_github_or_chat_per_workspace',
             ),
         ]
 

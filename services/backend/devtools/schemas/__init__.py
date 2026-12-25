@@ -7,6 +7,7 @@ by size: a schema lives with its domain.
 
 from .agent_usage import AgentUsageReport, UsagePerson
 from .agents_draft import AgentDraftNeeds, AgentDraftTurn, AgentTakeBack
+from .agents_teams import TeamsConnectRequest
 from .agents_templates import AgentFromTemplate
 from .auth import (
     ChangePasswordRequest,
@@ -159,6 +160,7 @@ __all__ = [
     'AgentDraftTurn',
     'AgentTakeBack',
     'AgentFromTemplate',
+    'TeamsConnectRequest',
     'AgentUsageReport',
     'UsagePerson',
     'AppEnvStatusOut',

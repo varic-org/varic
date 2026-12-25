@@ -39,7 +39,7 @@ class RegistryContract(SimpleTestCase):
                 value = getattr(row, f.name)
                 if f.type == 'Callable':
                     self.assertTrue(callable(value), f'{cid}.{f.name}')
-            self.assertTrue(row.tool_prefix.endswith('_'), cid)
+            self.assertEqual(bool(row.tool), row.tool_prefix.endswith('_'), cid)
             self.assertIsInstance(row.capabilities, frozenset)
 
     def test_an_unknown_capability_is_false(self):
@@ -65,7 +65,7 @@ class RegistryContract(SimpleTestCase):
             self.assertLessEqual(set(row.trigger_kinds), set(agents_triggers.KINDS), cid)
 
     def test_tool_prefixes_do_not_overlap(self):
-        prefixes = [r.tool_prefix for r in chat_channels.registry().values()]
+        prefixes = [r.tool_prefix for r in chat_channels.registry().values() if r.tool]
         for p in prefixes:
             self.assertEqual([q for q in prefixes if q.startswith(p) or p.startswith(q)], [p])
 

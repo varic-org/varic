@@ -13,6 +13,7 @@ class AgentEvent(TimestampedModel):
     class Source(models.TextChoices):
         APP = 'app', 'A person in the app'
         SLACK = 'slack', 'Slack'
+        TEAMS = 'teams', 'Microsoft Teams'
         WEBHOOK = 'webhook', 'Webhook'
         SCHEDULE = 'schedule', 'A schedule or job came due'
         CHECK = 'check', "A job's check script ran"
@@ -60,7 +61,8 @@ class AgentEvent(TimestampedModel):
     run = models.JSONField(default=dict, blank=True)
     #: What the source said, parsed: Slack {team_id, channel, ts, thread_ts, user, text, dm, files,
     #: tagged, not_yours, where, tz, app {name, app_id, bot_id, user, heard_by} when another app
-    #: posted it}; approval {id, decision, always}; check {job, script, ok, output}.
+    #: posted it}; Teams {tenant, conversation, id, channel, user, name, text, dm, tagged, others};
+    #: approval {id, decision, always}; check {job, script, ok, output}.
     payload = models.JSONField(default=dict, blank=True)
     error = models.TextField(blank=True, default='')
     #: The lease of whoever works out whom a RECEIVED event is for (network, no transaction).

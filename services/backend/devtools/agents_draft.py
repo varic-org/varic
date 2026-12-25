@@ -274,8 +274,9 @@ def _triggers(value, agent, lv: Live, problems, needs) -> list:
             continue
         # A run's own approvals would be a setting nobody is shown.
         config = {k: v for k, v in config.items() if k != 'approvals'}
-        if channel := chat_channels.for_trigger(kind):
+        if channel := chat_channels.for_trigger(kind, config):
             config = _in_channel(config, lv)
+            channel = chat_channels.for_trigger(kind, config)
         if kind == 'watch' and not str(config.get('prompt') or '').strip():
             problems.append(refused(kind, config, ValueError('Say what to watch for.')))
             continue

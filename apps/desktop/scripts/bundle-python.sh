@@ -66,7 +66,7 @@ TARGET="$(uname -s)-$(uname -m)"
 DROP_SDK_CLI="${REPO_ROOT}/infra/scripts/drop_sdk_bundled_cli.sh"
 verify_runtime() {
   "$PYBIN" -c "import anthropic,httpx,requests,claude_agent_sdk,mcp,playwright,psycopg2,pymysql,pypdf,openpyxl,docx,websockets; print('deps OK')" \
-    && "$PYBIN" -c "from django.conf import settings; settings.configure(); import django,ninja,corsheaders,${PY_SERVER},celery,redis,django_celery_beat,django_celery_results,decouple,cryptography,faster_whisper; print('backend deps OK')" \
+    && "$PYBIN" -c "from django.conf import settings; settings.configure(); import django,ninja,corsheaders,${PY_SERVER},celery,redis,django_celery_beat,django_celery_results,decouple,cryptography,jwt,faster_whisper; print('backend deps OK')" \
     && [ -n "$(ls -d "$PW_BROWSERS_DIR"/chromium*/ 2>/dev/null)" ] \
     && bash "$DROP_SDK_CLI" "$PYBIN" --check
 }

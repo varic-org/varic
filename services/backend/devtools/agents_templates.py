@@ -12,8 +12,8 @@ from . import (
     agents_github,
     agents_login,
     agents_memory,
-    agents_slack,
     agents_triggers,
+    chat_channels,
     execution,
 )
 from .model_catalog_gen import ENDPOINT_PREFIX, ENDPOINT_PROVIDER
@@ -89,9 +89,9 @@ class Missing(Exception):
 def _have(ctx, ai: Ai) -> dict[str, bool]:
     """What the agent being made can use where it would run. GitHub: a connection there (the
     team's in the cloud, the person's own on this computer); the agent picks its repos."""
-    return {'provider': not ai.gap,
-            'slack': agents_slack.connection(ctx.project, ctx.workspace) is not None,
-            'github': bool(agents_github.token(ctx))}  # fmt: skip
+    chats = {c.id: c.connection(ctx.project, ctx.workspace) is not None
+             for c in chat_channels.registry().values()}  # fmt: skip
+    return {'provider': not ai.gap, **chats, 'github': bool(agents_github.token(ctx))}
 
 
 def _lacks(t: Template, have: dict[str, bool]) -> list[str]:

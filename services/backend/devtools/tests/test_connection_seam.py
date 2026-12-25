@@ -23,6 +23,8 @@ ALLOWED = {
     'devtools/agents_slack_apps.py': 'Slack rows, not restrictable',
     'devtools/agents_socket.py': 'Slack rows, not restrictable',
     'devtools/slack_own_app.py': 'Slack rows, not restrictable',
+    'devtools/agents_teams.py': 'Teams rows, not restrictable',
+    'devtools/teams_setup.py': 'Teams rows, not restrictable',
     'devtools/code_hosts/github.py': 'GitHub rows, not restrictable',
     'devtools/api/core_credentials.py': 'AI account and GitHub rungs',
     'devtools/api/projects.py': 'whether a project holds its own AI account',

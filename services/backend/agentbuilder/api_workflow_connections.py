@@ -186,7 +186,7 @@ def list_connections(
 @router.post('/connections/', response=ConnectionRow)
 def create_connection(request, data: ConnectionIn):
     """Connected once, for the whole workspace: every project in it and its project-less agents
-    and chats use it. Any active member may. GitHub and Slack are held ONCE per workspace
+    and chats use it. Any active member may. GitHub, Slack and Teams are held ONCE per workspace
     (R617): saving one where the workspace already has it saves onto that row."""
     workspace = guard.workspace_for(request, data)
     manage_integration(request, data.integration, workspace)
@@ -213,7 +213,7 @@ def create_connection(request, data: ConnectionIn):
 
 
 #: The integrations a workspace holds once (R617; enforced by a constraint on `Connection`).
-ONE_PER_WORKSPACE = ('github', 'slack')
+ONE_PER_WORKSPACE = ('github', 'slack', 'teams')
 
 
 def _refuse_team_id(c, data) -> None:
