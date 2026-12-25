@@ -92,10 +92,11 @@ def team_for(token: str, workspace, held_team: str | None) -> dict:
             'bot_id': who.get('bot_id', ''), 'scopes': who.get('scopes')}  # fmt: skip
 
 
-def bind(c, workspace, before: str = '') -> None:
-    """Stamp `c` with the team of its bot token when that token is new (differs from `before`)."""
+def bind(c, workspace, before: dict) -> None:
+    """Stamp `c` with the team of its bot token when that token is new (not `before`'s, the
+    secrets it had)."""
     token = (c.secret_config or {}).get('bot_token') or ''
-    if c.integration != 'slack' or not token or token == before:
+    if not token or token == before.get('bot_token'):
         return
     held = c.public_config or {}
     try:

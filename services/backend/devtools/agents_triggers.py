@@ -10,7 +10,7 @@ from django.utils import timezone
 from agents_core import routing
 from agents_core import triggers as shared
 
-from . import agents
+from . import agents, chat_channels
 from . import agents_inbox as inbox
 from . import agents_inbox_keys as keys
 from .models import AgentEvent, AgentTrigger, AgentTurn
@@ -23,7 +23,6 @@ EVENT_HEADER = 'X-GitHub-Event'
 log = logging.getLogger('varic.devtools')
 
 KINDS = ('schedule', 'webhook', 'mention', 'match', 'router', 'watch')
-SLACK = ('mention', 'match', 'router', 'watch')
 WAIT_S = 120
 
 
@@ -45,8 +44,8 @@ def validate(data, *, partial=False) -> None:
     if 'token_hash' in config and kind != 'webhook':
         raise ValueError('Only a webhook has a URL token.')
     shared.check(kind, config)
-    if kind in SLACK and not config.get('channel_id'):
-        raise ValueError('Pick a Slack channel.')
+    if (channel := chat_channels.for_trigger(kind)) and not config.get('channel_id'):
+        raise ValueError(f'Pick a {channel.name} channel.')
     if kind == 'router':
         shared.check_routes(config)
 

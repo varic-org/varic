@@ -14,7 +14,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 from agents_core import events, routing
 from agents_core import triggers as shared
 
-from . import agents_github, agents_triggers
+from . import agents_github, agents_triggers, chat_channels
 from .models import AgentTrigger, AgentTurn, HostWork
 
 log = logging.getLogger('varic.devtools')
@@ -115,7 +115,7 @@ def _add(turn, args, mine) -> str:
     prompt = str(args.get('prompt') or '').strip()
     if not prompt:
         raise ValueError('Say in prompt what the later run should do, in full.')
-    thread = turn.reply_to or turn.settings.get('slack_thread') or {}
+    thread = chat_channels.thread_of(turn)
     config = {**when(args.get('when'), str(args.get('tz') or 'UTC')), 'prompt': prompt,
               'session': turn.session, 'reply_to': thread}  # fmt: skip
     check, seen = _check_of(turn.agent, args)
@@ -184,14 +184,10 @@ def cancel(job, where=None) -> None:
     not still look scheduled there."""
     jid, thread = job.pk, job.config.get('reply_to') or {}
     job.delete()
-    if not (where and thread.get('channel')) or job.config.get('quiet'):
+    if not (where and (channel := chat_channels.for_thread(thread))) or job.config.get('quiet'):
         return
-    from . import agents_slack
-
-    if conn := agents_slack.for_agent(job.agent):
-        what = f'{shared.describe("schedule", job.config)}: {job.config.get("prompt", "")[:120]}'
-        agents_slack._say(conn, thread['channel'], thread['thread_ts'],
-                          f'Job {jid} ({what}) was cancelled {where}.')  # fmt: skip
+    what = f'{shared.describe("schedule", job.config)}: {job.config.get("prompt", "")[:120]}'
+    channel.say(job.agent, thread, f'Job {jid} ({what}) was cancelled {where}.')
 
 
 def _note(job, args) -> str:
@@ -253,8 +249,10 @@ def run_prompt(t: AgentTrigger, out=None) -> str | None:
         parts.append(
             'Your notes from earlier runs:\n' + '\n'.join(f'- {k}: {v}' for k, v in notes.items())
         )
-    slack = (t.config.get('reply_to') or {}).get('channel') and not t.config.get('quiet')
-    where = ' and posted in its Slack thread' if slack else ''
+    channel = chat_channels.for_thread(t.config.get('reply_to') or {})
+    where = (
+        f' and posted in its {channel.name} thread' if channel and not t.config.get('quiet') else ''
+    )
     end = ONCE if 'at' in t.config else REPEATS.format(id=t.id)
     parts.append(f'({NOTE.format(id=t.id, where=where, end=end)})')
     return '\n\n'.join(parts)

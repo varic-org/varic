@@ -8,13 +8,13 @@ from pathlib import Path
 
 from django.test import SimpleTestCase
 
-from devtools import chat_channels
+from devtools import agents_triggers, chat_channels
 from devtools.models import AgentEvent
 
 DEVTOOLS = Path(chat_channels.__file__).parent
 IDS = {'slack', 'teams'}
 #: Shrink-only: generic modules that still compare against a channel id.
-ALLOWED = frozenset({'agents_draft_context.py'})  # SLACK_KINDS
+ALLOWED = frozenset()
 
 
 def _provider(path: Path) -> bool:
@@ -59,6 +59,11 @@ class RegistryContract(SimpleTestCase):
         for path in modules:
             self.assertIn(import_module(f'devtools.{path.stem}').CHANNEL, rows, path.name)
 
+    def test_every_trigger_kind_is_a_trigger_kind(self):
+        for cid, row in chat_channels.registry().items():
+            self.assertTrue(row.name, cid)
+            self.assertLessEqual(set(row.trigger_kinds), set(agents_triggers.KINDS), cid)
+
     def test_tool_prefixes_do_not_overlap(self):
         prefixes = [r.tool_prefix for r in chat_channels.registry().values()]
         for p in prefixes:
@@ -66,7 +71,8 @@ class RegistryContract(SimpleTestCase):
 
 
 def _generic_modules():
-    paths = [DEVTOOLS / 'agents.py', *DEVTOOLS.glob('agents_*.py'), *DEVTOOLS.glob('tasks/*.py')]
+    paths = [DEVTOOLS / 'agents.py', DEVTOOLS / 'agent_usage.py', *DEVTOOLS.glob('agents_*.py'),
+             *DEVTOOLS.glob('tasks/*.py')]  # fmt: skip
     return sorted(p for p in paths if not _provider(p))
 
 

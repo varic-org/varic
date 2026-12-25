@@ -13,7 +13,7 @@ from . import (
     agents_github,
     agents_sources,
     agents_templates,
-    agents_triggers,
+    chat_channels,
     decide,
     trackers,
 )
@@ -31,7 +31,6 @@ SAID = {
 }  # fmt: skip
 #: The trigger kinds a draft may propose: a router is set up elsewhere.
 TRIGGER_KINDS = ('schedule', 'webhook', 'mention', 'match', 'watch')
-SLACK_KINDS = tuple(k for k in TRIGGER_KINDS if k in agents_triggers.SLACK)
 MOST_REPOS, MOST_SOURCES = 100, 60
 
 
@@ -146,6 +145,7 @@ def catalogue() -> str:
     """Every setting an agent takes, with its valid values, from the validators themselves."""
     days = ', '.join(shared_triggers.DAYS)
     events = ', '.join(f'"{e}" ({GITHUB[e]})' for e in shared_triggers.GITHUB)
+    names = ' or '.join(c.name for c in chat_channels.registry().values())
     return '\n'.join([
         '## Agent settings (only these values are valid)',
         '- name: up to 200 characters, unique in the workspace.',
@@ -176,12 +176,13 @@ def catalogue() -> str:
         f'schedule: {{prompt, time "HH:MM", days [{days}], tz}} or {{prompt, every minutes '
         f'({shared_triggers.MIN_EVERY}..{shared_triggers.MAX_EVERY})}} or {{prompt, cron}}. '
         f'webhook: {{prompt?, github?: {{event: {events}, repo, label (only with labeled)}}}}. '
-        f'{"/".join(SLACK_KINDS)} are Slack (need Slack): mention = when someone @mentions it, '
+        f'{"/".join(k for k in TRIGGER_KINDS if chat_channels.for_trigger(k))} are {names} (need '
+        f'{names}): mention = when someone @mentions it, '
         'match = {words: [..]}: a message in a channel has any of them, watch = {prompt: what to look '
         'for, own_chats?: bool}: every new message there goes to it, in one chat that remembers the '
         'earlier ones and replies only when needed; own_chats true = each message gets its own chat '
         'and its own answer in its thread (support requests, questions, alerts worked one by one). '
-        'How it answers in Slack: by default its final answer is posted in the thread, and a '
+        f'How it answers in {names}: by default its final answer is posted in the thread, and a '
         "person's reply there goes on in the same chat, so it can ask, wait for the answer and then "
         'act: say so in "instructions" when it should. match and watch take quiet: true = it does '
         'the work and posts nothing in the thread; a report to another channel still works. Ask '
@@ -213,7 +214,8 @@ def describe(lv: Live) -> str:
              '- Decision model: ' + ('connected' if lv.decides else 'NOT connected: approvals auto asks '
                                      'every time, like ask. Never say it runs unattended; to let '
                                      'one kind of step run, propose an allow rule for just it (opening GitHub issues: "github: POST /issues")'),
-             f'- GitHub: {ok(lv.have["github"])}', f'- Slack: {ok(lv.have["slack"])}']  # fmt: skip
+             f'- GitHub: {ok(lv.have["github"])}',
+             *(f'- {c.name}: {ok(lv.have[c.id])}' for c in chat_channels.registry().values())]  # fmt: skip
     if lv.repos is not None:
         listed = ', '.join(_data(r) for r in lv.repos) or 'none'
         lines.append(f'- GitHub repos it may pick: {listed}')

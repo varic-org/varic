@@ -24,7 +24,12 @@ class Notes:
 
 @dataclass(frozen=True)
 class ChatChannel:
-    id: str  # == AgentEvent.Source value
+    id: str  # == AgentEvent.Source value == its Connection.integration
+    name: str  # how people call it: "Slack"
+    trigger_kinds: tuple[str, ...]  # the trigger kinds that listen in one of its channels
+    bind: Callable  # (Connection, workspace, stored secrets) -> None: stamp the tenant its token names
+    owns: Callable  # (thread dict) -> bool: a thread of this channel
+    say: Callable  # (Agent, thread, text) -> None: a line in that thread, from Varic
     resolve: Callable  # (AgentEvent) -> agents_inbox.Addressed, or raises agents_inbox.Drop
     thread: Callable  # (AgentTurn) -> the thread the turn talks in here, {} when none
     reply: Callable  # (AgentTurn) -> None: a finished turn's answer, in its thread
@@ -52,8 +57,26 @@ def can(channel_id: str, capability: str) -> bool:
     return row is not None and row.can(capability)
 
 
+def bind(conn, workspace, before: dict) -> None:
+    """A chat connection being saved takes the tenant its token names; `before`: its old secrets."""
+    if row := registry().get(conn.integration):
+        row.bind(conn, workspace, before)
+
+
 def for_event(event) -> ChatChannel | None:
     return registry().get(event.source)
+
+
+def for_trigger(kind: str) -> ChatChannel | None:
+    return next((c for c in registry().values() if kind in c.trigger_kinds), None)
+
+
+def for_thread(thread: dict) -> ChatChannel | None:
+    return next((c for c in registry().values() if c.owns(thread)), None)
+
+
+def thread_of(turn) -> dict:
+    return next((t for c in registry().values() if (t := c.thread(turn))), {})
 
 
 def for_turn(turn) -> ChatChannel | None:

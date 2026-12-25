@@ -13,7 +13,7 @@ from django.db.models.functions import TruncDate
 from llm_core.catalog.pricing import compute_cost_usd
 
 from . import agent_usage_people as people
-from . import hidden_words
+from . import chat_channels, hidden_words
 from .models import AgentTurn, AgentUsage, ExtensionBuild
 
 log = logging.getLogger(__name__)
@@ -82,7 +82,8 @@ def late(turn: AgentTurn, usage) -> None:
 
 RECENT = 25
 OUTCOME = 200
-SLACK = re.compile(r'^Slack\s+(#[^·]+|DM)(?:\s*·\s*(.*))?$')
+#: A chat message's origin: '<Channel> #where · who' or '<Channel> DM · who'.
+CHAT = r'^{}\s+(#[^·]+|DM)(?:\s*·\s*(.*))?$'
 MARKS = str.maketrans('', '', '#*`>_')
 
 
@@ -113,7 +114,7 @@ def outcome(turn: AgentTurn | None, status: str, hidden=False) -> str:
 
 
 def started_by(turn: AgentTurn | None, source: str, viewer_id: int | None, person: str = '') -> str:
-    """Who or what started a run: You (or the person), CLI, a Slack person, or its trigger; a
+    """Who or what started a run: You (or the person), CLI, a person in a chat channel, or its trigger; a
     person with what they started it from, when that was not the app."""
     origin = turn.origin if turn else ''
     if origin == 'proactive':
@@ -123,9 +124,10 @@ def started_by(turn: AgentTurn | None, source: str, viewer_id: int | None, perso
         return 'You' if who is None or who.pk == viewer_id else who.get_full_name() or who.username
     if source == 'cli':
         return 'CLI'
-    if slack := SLACK.match(origin):
-        channel, who = slack[1].strip(), (slack[2] or person).strip()
-        return f'{who} in {channel}' if who else f'Slack {channel}'
+    for name in (c.name for c in chat_channels.registry().values()):
+        if said := re.match(CHAT.format(re.escape(name)), origin):
+            channel, who = said[1].strip(), (said[2] or person).strip()
+            return f'{who} in {channel}' if who else f'{name} {channel}'
     if turn and turn.sent_by and not turn.trigger:  # a person started it outside the app
         who = turn.sent_by
         name = 'You' if who.pk == viewer_id else who.get_full_name() or who.username

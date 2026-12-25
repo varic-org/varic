@@ -9,8 +9,8 @@ import re
 from agents_core import rules as agent_rules
 from integrations.tracker import trackers
 
-from . import agents, agents_sources, agents_triggers, execution, utility_llm
-from .agents_draft_context import SLACK_KINDS, TRIGGER_KINDS, Live, live
+from . import agents, agents_sources, agents_triggers, chat_channels, execution, utility_llm
+from .agents_draft_context import TRIGGER_KINDS, Live, live
 from .agents_draft_parse import parse, picks
 from .agents_draft_prompt import NEED_KINDS, conversation, system
 from .agents_draft_words import refused, unusable
@@ -253,7 +253,7 @@ def _sources(out, value, agent, project, lv: Live, problems) -> None:
 
 
 def _in_channel(config: dict, lv: Live) -> dict:
-    """A Slack trigger's config in a channel the person picked, in the chat or on the form. One the
+    """A chat trigger's config in a channel the person picked, in the chat or on the form. One the
     model wrote itself is left out; the only channel picked in the chat stands in for it."""
     rest = {k: v for k, v in config.items() if k not in ('channel_id', 'channel_name')}
     known, channel = {**lv.placed, **lv.picked}, config.get('channel_id')
@@ -274,23 +274,19 @@ def _triggers(value, agent, lv: Live, problems, needs) -> list:
             continue
         # A run's own approvals would be a setting nobody is shown.
         config = {k: v for k, v in config.items() if k != 'approvals'}
-        if kind in SLACK_KINDS:
+        if channel := chat_channels.for_trigger(kind):
             config = _in_channel(config, lv)
         if kind == 'watch' and not str(config.get('prompt') or '').strip():
             problems.append(refused(kind, config, ValueError('Say what to watch for.')))
             continue
-        probe = (
-            {**config, 'channel_id': config.get('channel_id') or '-'}
-            if kind in SLACK_KINDS
-            else config
-        )
+        probe = {**config, 'channel_id': config.get('channel_id') or '-'} if channel else config
         try:
             agents_triggers.validate({'agent_id': agent.id, 'kind': kind, 'config': probe})
         except (ValueError, TypeError) as exc:
             problems.append(refused(kind, config, exc))
             continue
-        if kind in SLACK_KINDS and not lv.have['slack']:
-            needs.append('slack')
+        if channel and not lv.have[channel.id]:
+            needs.append(channel.id)
         kept.append({'kind': kind, 'config': config})
     return kept
 

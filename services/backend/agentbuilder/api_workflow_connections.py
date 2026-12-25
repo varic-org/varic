@@ -35,11 +35,12 @@ from credentials_core import (
     unasked,
     validate,
 )
+from devtools import chat_channels
 from devtools.code_hosts.workspace import CACHE_KEYS, manage_integration, retry_copies
 from devtools.connection_scope import changeable, may_use, visible
 from devtools.local_box import plane
 
-from . import hosted_save, slack_team
+from . import hosted_save
 from .api_workflow_ns import aw
 from .api_workflow_schemas import (
     ConnectionIn,
@@ -204,7 +205,7 @@ def create_connection(request, data: ConnectionIn):
         public_config=guard.form_public(data.public_config),
     )
     c.secret_config = {k: v for k, v in (data.secrets or {}).items() if v}
-    slack_team.bind(c, workspace)
+    chat_channels.bind(c, workspace, {})
     hosted_save.checked(c)
     c.save()
     _github_changed(c)
@@ -270,7 +271,7 @@ def _save(request, c, data):
     c.secret_config = merged
     if moved and signed:
         guard.unsign_moved(c, timezone.now().isoformat())
-    slack_team.bind(c, c.workspace, stored.get('bot_token', ''))
+    chat_channels.bind(c, c.workspace, stored)
     hosted_save.checked(c)
     c.save(update_fields=['name', 'public_config', 'secret_config_enc', 'owner'])
     if replaced:
