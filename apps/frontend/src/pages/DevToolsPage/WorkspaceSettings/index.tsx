@@ -1,5 +1,5 @@
 // Workspace Settings. General (a personal workspace: where it runs, its name), AI providers (one
-// card per provider), its Model, This computer (a personal workspace), Naming (how every project's branches and pull
+// card per provider), its pre-selected model, This computer (a personal workspace), Naming (how every project's branches and pull
 // requests are named), and About. On a team workspace About is for its admins: this server, its
 // public IPs and private network allowlist.
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -26,7 +26,7 @@ import { namingCaption } from '../SettingsTab/namingState'
 
 type Section = 'general' | 'providers' | 'model' | 'computer' | 'naming' | 'about'
 const TITLES: Record<Section, string> = {
-  general: 'General', providers: 'AI providers', model: 'Model', computer: 'This computer', naming: 'Branches & PRs', about: 'About',
+  general: 'General', providers: 'AI providers', model: 'Pre-selected model', computer: 'This computer', naming: 'Branches & PRs', about: 'About',
 }
 
 function namingNavCaption(n: NamingTemplates | null) {

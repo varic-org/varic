@@ -98,7 +98,7 @@ test('the step says what is missing: the model, or first the connection', () => 
 const MODEL_FIELD_MODS = {
   '../../../providers/registry': R,
   '../../../components/ModelPicker/gateway': gateway,
-  '../../../components/ScopeModelField': { modelHelper: s => `helper for ${s}` },
+  '../../../components/ScopeModelField': { MODEL_LABEL: 'Pre-selected model', ModelNote: function ModelNote() { return null } },
 }
 
 test('the model field is THE model picker, locked to the gateway, for the wizard’s workspace', async () => {
@@ -115,7 +115,9 @@ test('the model field is THE model picker, locked to the gateway, for the wizard
   assert.equal(picker.props.hideThinking, true)
   picker.props.onChange({ model: MODEL, provider: GATEWAY })
   assert.deepEqual(picked, [MODEL])
-  assert.deepEqual([tree.props.label, tree.props.required, tree.props.helperText], ['Model', true, 'helper for project'])
+  const note = [...walk(tree)].find(n => kind(n) === 'ModelNote')
+  assert.equal(note.props.scope, 'project')
+  assert.equal(picker.props.ariaLabel, 'Pre-selected model')
 })
 
 test('a vendor’s model field lists only that vendor’s catalog rows; a gateway not connected asks for the connection first', async () => {

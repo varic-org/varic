@@ -19,9 +19,9 @@ test('Project Settings › AI opens on the project’s model field; there is no 
   assert.doesNotMatch(read('pages/DevToolsPage/SettingsTab/index.tsx'), /Harness/)
 })
 
-test('Workspace settings › Model draws the workspace’s model field', () => {
+test('Workspace settings › Pre-selected model draws the workspace’s model field', () => {
   const ws = read('pages/DevToolsPage/WorkspaceSettings/index.tsx')
-  assert.match(ws, /model: 'Model'/)
+  assert.match(ws, /model: 'Pre-selected model'/)
   assert.match(ws, /section === 'model' && \(!workspace \? loading : <ScopeModelField key=\{workspace\.id\} scope=\{\{ workspaceId: workspace\.id \}\} \/>\)/)
 })
 
@@ -33,10 +33,13 @@ test('each scope saves its pick through its own PATCH, nothing else', () => {
   assert.match(read('services/devtoolsService/workspacesApi.ts'), /api\.patch\(`\/api\/devtools\/workspaces\/\$\{id\}\/`, \{ model \}\)/)
 })
 
-test('the wizard’s model field says what the project’s model is, never calling it a default', () => {
+test('the model is "Pre-selected model", with a note that any model can be picked anywhere', () => {
   const wizard = read('pages/ProjectsPage/ProjectModal/ModelField.tsx')
-  assert.match(wizard, /<Field label="Model" required helperText=\{modelHelper\('project'\)\}/)
-  assert.match(read('components/ScopeModelField.tsx'),
-    /`Pre-selected in this \$\{scope\}'s pickers\. You can change it any time, and use any other model anywhere\.`/)
-  assert.doesNotMatch(wizard + read('components/ScopeModelField.tsx'), /\b[Dd]efault\b(?!')/)
+  const field = read('components/ScopeModelField.tsx')
+  assert.match(field, /export const MODEL_LABEL = 'Pre-selected model'/)
+  assert.match(field, /'You can switch to any model at any time, in any chat or agent\.'/)
+  assert.match(field, /`New chats and agents \$\{scope === 'project' \? 'in this project' : 'outside a project'\} start on this model\.`/)
+  assert.match(field, /<ModelNote scope=\{projectId !== null \? 'project' : 'workspace'\} \/>/)
+  assert.match(wizard, /<ModelNote scope="project" \/>/)
+  assert.doesNotMatch(wizard + field, /(?<!fg\.)\b[Dd]efault\b/)
 })

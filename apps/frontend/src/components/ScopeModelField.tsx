@@ -1,7 +1,8 @@
 // A project's or a workspace's model: the one its pickers open on. Project Settings › AI and
-// Workspace settings › Model draw it; any picker may still pick any other model.
+// Workspace settings › Pre-selected model draw it; any picker may still pick any other model.
 import { useEffect, useState } from 'react'
-import { Box, Field, Text } from '@varic/ui'
+import { Box, Flex, Text } from '@varic/ui'
+import { Info } from '@varic/ui/icons'
 import { ModelPicker } from './ModelPicker'
 import { toCatalogModels } from './modelCatalog'
 import type { CatalogModel } from './modelCatalog'
@@ -11,8 +12,24 @@ import { heldProviders } from './ConnectProvider/held'
 import { devtoolsService } from '../services'
 import { extractError } from '../utils/apiError'
 
-export const modelHelper = (scope: 'project' | 'workspace'): string =>
-  `Pre-selected in this ${scope}'s pickers. You can change it any time, and use any other model anywhere.`
+export const MODEL_LABEL = 'Pre-selected model'
+
+export const modelNote = (scope: 'project' | 'workspace'): [string, string] => [
+  'You can switch to any model at any time, in any chat or agent.',
+  `New chats and agents ${scope === 'project' ? 'in this project' : 'outside a project'} start on this model.`,
+]
+
+/** What the pre-selected model is, and that it never locks a chat or agent to it. */
+export function ModelNote({ scope }: { scope: 'project' | 'workspace' }) {
+  const [lead, rest] = modelNote(scope)
+  return (
+    <Flex gap="10px" align="flex-start" mt="12px" p="12px 14px" borderRadius="8px" bg="accent.subtle"
+      fontSize="14px" color="fg.default" maxW="560px">
+      <Box mt="3px" flexShrink={0} color="accent.solid"><Info size={16} /></Box>
+      <Box><Text fontWeight={600}>{lead}</Text><Text>{rest}</Text></Box>
+    </Flex>
+  )
+}
 
 export function ScopeModelField({ scope }: { scope: { projectId: number } | { workspaceId: number } }) {
   const projectId = 'projectId' in scope ? scope.projectId : null
@@ -53,11 +70,13 @@ export function ScopeModelField({ scope }: { scope: { projectId: number } | { wo
 
   return (
     <Box maxW="760px">
-      <Field label="Model" helperText={modelHelper(projectId !== null ? 'project' : 'workspace')} maxW="360px">
+      <Flex align="center" gap="16px" wrap="wrap">
+        <Text fontSize="15px" fontWeight={600}>{MODEL_LABEL}</Text>
         <ModelPicker models={models} value={{ model }} onChange={sel => save(sel.model)}
           connectedProviders={connected} connect={connect} runnableRuntimes={MODEL_RUNTIMES}
-          scope={scope} hideThinking disabled={busy} ariaLabel="Model" />
-      </Field>
+          scope={scope} hideThinking disabled={busy} ariaLabel={MODEL_LABEL} />
+      </Flex>
+      <ModelNote scope={projectId !== null ? 'project' : 'workspace'} />
       {error && <Text role="alert" color="danger.solid" fontSize="13px" mt="6px">{error}</Text>}
       {connect.dialog}
     </Box>

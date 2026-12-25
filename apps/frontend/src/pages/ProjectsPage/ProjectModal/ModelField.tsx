@@ -1,10 +1,10 @@
 // The project's model, on the create wizard's AI step: THE model picker, limited to the chosen
 // provider. A vendor's catalog rows; a gateway's typed or used-before ids; for My model, the
 // model Test server answered on.
-import { Field, Text } from '@varic/ui'
+import { Box, Flex, Text } from '@varic/ui'
 import { ModelPicker } from '../../../components/ModelPicker'
 import type { CatalogModel } from '../../../components/modelCatalog'
-import { modelHelper } from '../../../components/ScopeModelField'
+import { MODEL_LABEL, ModelNote } from '../../../components/ScopeModelField'
 import { providerLabel } from '../../../providers/registry'
 import { MY_MODEL, picksModel } from './aiLane'
 
@@ -38,11 +38,15 @@ export function ModelField({ choice, value, onChange, catalog, served, connected
           scope={gateway && workspaceId ? { workspaceId } : undefined}
           hideThinking
           disabled={disabled}
-          ariaLabel="Model"
+          ariaLabel={MODEL_LABEL}
         />
   return (
-    <Field label="Model" required helperText={modelHelper('project')} maxW="360px">
-      {body}
-    </Field>
+    <Box>
+      <Flex align="center" gap="16px" wrap="wrap">
+        <Text fontSize="15px" fontWeight={600}>{MODEL_LABEL}</Text>
+        {body}
+      </Flex>
+      <ModelNote scope="project" />
+    </Box>
   )
 }

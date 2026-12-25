@@ -432,8 +432,7 @@ test('the workspace model field lists the workspace’s models, counts its My mo
   assert.deepEqual(asked, [['list', null, 4], ['held', null, 4]], 'the list and the held providers are THIS workspace’s, My model included')
   const picker = ofKind(h.tree, 'ModelPicker')[0]
   assert.deepEqual([picker.props.value, picker.props.connectedProviders], [{ model: 'endpoint/q' }, ['endpoint']])
-  assert.equal(ofKind(h.tree, 'Field')[0].props.helperText,
-    "Pre-selected in this workspace's pickers. You can change it any time, and use any other model anywhere.")
+  assert.equal(ofKind(h.tree, 'ModelNote')[0].props.scope, 'workspace')
   picker.props.onChange({ model: 'gpt-x' })
   await h.settle()
   assert.deepEqual(asked.at(-1), ['save', 4, 'gpt-x'])
