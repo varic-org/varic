@@ -7,12 +7,14 @@ address per helper, and never a by-value import, so a test that patches it on
 `devtools.api` reaches the real call site.
 """
 
+import json
+
 from django.db.models import Count, Max, OuterRef, Subquery
 from django.db.models.functions import Coalesce, Substr
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from .. import api, chat_context, chat_output, conversation_access
+from .. import api, chat_context, chat_output, connection_scope, conversation_access
 from ..models import DevToolsConversation, DevToolsMessage
 from ..schemas import (
     AttachmentOut,
@@ -34,22 +36,30 @@ def _listed(qs):
         first = msgs.filter(role=role).order_by(order).annotate(head=Substr('content', 1, n))
         return Subquery(first.values('head')[:1])
 
+    last_used = msgs.filter(role='assistant').order_by('-timestamp').values('used_sources')[:1]
+
     return qs.select_related('owner').annotate(
         latest_activity=Coalesce(Max('messages__timestamp'), 'created_at'),
         n_messages=Count('messages'),
         first_user=head('user', 'timestamp', 81),
         # Room for the snippet's leading whitespace, which is stripped before it is cut.
         last_agent=head('assistant', '-timestamp', 400),
+        last_agent_used=Subquery(last_used),
     )
 
 
-def summary(conv, user) -> ConversationSummary:
-    """One list row; a conversation not read through `_listed` is read again through it."""
+def summary(conv, user, closed=None) -> ConversationSummary:
+    """One list row; a conversation not read through `_listed` is read again through it.
+    `closed`: the connection ids `user` may not use, when the caller read them for a page."""
     if not hasattr(conv, 'n_messages'):
         conv = _listed(DevToolsConversation.objects.filter(pk=conv.pk)).get()
     raw = conv.first_user or ''
     preview = (raw[:80] + '…') if len(raw) > 80 else raw or 'Empty conversation'
     agent_raw = (conv.last_agent or '').strip()
+    if conv.owner_id != user.id:
+        used = _used(conv)
+        if connection_scope.blocked(user, used) if closed is None else closed & set(used):
+            agent_raw = ''
     return ConversationSummary(
         id=str(conv.id),
         title=conv.title,
@@ -68,7 +78,10 @@ def summary(conv, user) -> ConversationSummary:
 
 
 def list_rows(user, qs) -> list[ConversationSummary]:
-    return [summary(conv, user) for conv in _listed(qs).order_by('-pinned', '-latest_activity')]
+    rows = list(_listed(qs).order_by('-pinned', '-latest_activity'))
+    used = {i for c in rows if c.owner_id != user.id for i in _used(c)}
+    closed = connection_scope.blocked(user, used)
+    return [summary(conv, user, closed) for conv in rows]
 
 
 @router.get('/conversations/', response=list[ConversationSummary])
@@ -135,16 +148,32 @@ def delete_conversation(request, conversation_id: str, project_id: int):
 
 @router.get('/conversations/{conversation_id}/messages/', response=ConversationMessagesResponse)
 def get_conversation_messages(request, conversation_id: str, project_id: int):
-    return messages_of(_own(request, conversation_id, project_id, write=False))
+    return messages_of(_own(request, conversation_id, project_id, write=False), request.user)
 
 
-def messages_of(conversation) -> ConversationMessagesResponse:
+def _used(conv) -> list:
+    """A JSON list read through a subquery may come back as text."""
+    used = conv.last_agent_used
+    return (json.loads(used) if isinstance(used, str) else used) or []
+
+
+def hidden(user, conversation, messages) -> dict:
+    """`{message id: [connection names]}` of the answers `user` may not see: in a chat that is
+    not theirs, one that read a connection they may not use. Its author sees all of it."""
+    if conversation.owner_id == user.id:
+        return {}
+    return connection_scope.hidden_by(user, messages)
+
+
+def messages_of(conversation, user) -> ConversationMessagesResponse:
     qs = list(conversation.messages.order_by('timestamp').prefetch_related('attachments'))
+    closed = hidden(user, conversation, qs)
     messages = [
         MessageOut(
             id=str(m.id),
             role=m.role,
-            content=m.content,
+            content='' if m.id in closed else m.content,
+            hidden_by=closed.get(m.id, []),
             timestamp=m.timestamp.isoformat(),
             highlighted=m.highlighted,
             tokens_input=m.tokens_input,
@@ -154,7 +183,7 @@ def messages_of(conversation) -> ConversationMessagesResponse:
             # R410: the account as it was written. NULL stays null — a row that never had
             # one must not gain an empty account, which the renderer reads as "consulted
             # none".
-            sources=m.sources,
+            sources=None if m.id in closed else m.sources,
             stopped=m.stopped,
             # Metadata only — the bytes are fetched per-attachment from `url`: the
             # same PATH the orchestrator emits, so one frontend drives both planes.
@@ -162,7 +191,9 @@ def messages_of(conversation) -> ConversationMessagesResponse:
             # frontend renders this string verbatim (<Image src>). The orchestrator
             # omits it while its own route requires it — that looks like a local bug,
             # not a shape we should copy.
-            attachments=[AttachmentOut(**chat_output.reference(a)) for a in m.attachments.all()],
+            attachments=[]
+            if m.id in closed
+            else [AttachmentOut(**chat_output.reference(a)) for a in m.attachments.all()],
         )
         for m in qs
     ]
@@ -174,8 +205,8 @@ def messages_of(conversation) -> ConversationMessagesResponse:
     priced = [float(m.cost_usd) for m in qs if m.cost_usd is not None]
     total_cost_usd = sum(priced) if priced else None
     # backward compat: old conversations have compact_through/compact_summary but empty log
-    log = conversation.compaction_log or []
-    if not log and conversation.compact_through_id and conversation.compact_summary:
+    log = [] if closed else conversation.compaction_log or []
+    if not log and not closed and conversation.compact_through_id and conversation.compact_summary:
         log = [
             {
                 'through_id': str(conversation.compact_through_id),

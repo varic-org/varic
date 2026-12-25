@@ -21,6 +21,7 @@ from credentials_core import VALIDATION_ERROR
 from llm_core.providers.vendor_tools import RoundResult
 
 from .. import chat_sources, workspace_keys
+from ..connection_scope import SYSTEM
 from ..factories import give_github, mkproject, workspace_for
 from ..model_catalog_gen import model_for_tier
 from ..models import DevToolsMessage
@@ -176,7 +177,7 @@ class TheWorkspaceChatReadsTheConnectedAccount(_Scope):
         got, rnd = self.turn([_answer()])
         self.assertNotIn('sources', got[-1])
         self.assertNotIn('source_call', [t['name'] for t in rnd.call_args.args[4]])
-        self.assertFalse(chat_sources.has_any(None, workspace=self.ws))
+        self.assertFalse(chat_sources.has_any(None, workspace=self.ws, actor=SYSTEM))
 
     def test_an_account_switched_off_in_integrations_is_not_offered(self):
         row = self.connect()
@@ -244,7 +245,7 @@ class WhoseAccount(_Scope):
         theirs = workspace_for(other)
         server, unreached, line = chat_sources.github_for(None, None, workspace=theirs)
         self.assertEqual((server, unreached, line), (None, [], ''))
-        self.assertFalse(chat_sources.has_any(None, workspace=theirs))
+        self.assertFalse(chat_sources.has_any(None, workspace=theirs, actor=SYSTEM))
         # Ticking its id from there is refused before anything runs.
         self.client.force_login(other)
         res = self.client.post(
@@ -278,7 +279,7 @@ class WhoseAccount(_Scope):
 class AWorkflowStepIsNotGivenIt(_Scope):
     def test_the_steps_resolver_and_its_runtime_carry_no_github_account(self):
         self.connect()
-        self.assertEqual(agent_sources.project_sources(self.project), ([], []))
+        self.assertEqual(agent_sources.project_sources(self.project, actor=SYSTEM), ([], []))
 
         class Ctx:
             config = {agent_sources.USE_PROJECT_SOURCES: 'true'}
@@ -286,7 +287,7 @@ class AWorkflowStepIsNotGivenIt(_Scope):
             emit = events.append
 
         with patch('agentbuilder.integrations.github.requests', _GitHub()) as github:
-            runtime, unreached, brief = agent_sources.for_step(Ctx, self.project)
+            runtime, unreached, brief = agent_sources.for_step(Ctx, self.project, actor=SYSTEM)
         self.addCleanup(runtime.close)
         self.assertEqual((runtime.names(), runtime.tools(), unreached), ([], [], []))
         self.assertNotIn('GITHUB', brief)

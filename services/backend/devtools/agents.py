@@ -197,13 +197,13 @@ def create(user, workspace, data, *, project=None, **extra) -> Agent:
     asked = {'sources': fields.pop('sources')} if 'sources' in fields else {}
     agent = Agent(workspace=workspace, project=project, box=box, created_by=user, **fields, **extra)
     if asked:  # checked against the default it starts with, never against itself
-        agent.sources = agents_sources.validate(agent, asked['sources'])
+        agent.sources = agents_sources.validate(agent, asked['sources'], user)
     _saved(agent, None)
     agents_browser.enqueue(agent)
     return agent
 
 
-def update(agent: Agent, data) -> Agent:
+def update(agent: Agent, data, by=None) -> Agent:
     fields = {**validate(data, partial=True), **execution.workdir(agent.project, data, agent)}
     if 'name' in fields:
         _unique_name(agent.workspace, fields['name'], agent.pk)
@@ -215,7 +215,7 @@ def update(agent: Agent, data) -> Agent:
         fields['box'] = _runs_on(agent.workspace, agent.project, data['box_id'])
         moved = agent.project_id is None and getattr(fields['box'], 'pk', None) != agent.box_id
     if fields.get('sources', agent.sources) != agent.sources:
-        fields['sources'] = agents_sources.validate(agent, fields['sources'])
+        fields['sources'] = agents_sources.validate(agent, fields['sources'], by)
     for key, value in fields.items():
         setattr(agent, key, value)
     if {'proactive', 'proactive_tz'} & fields.keys():
@@ -416,24 +416,24 @@ def cancel(turn: AgentTurn) -> None:
         HostWork.objects.filter(pk=work.pk).update(cancel_requested=True)
 
 
-def _in_chat(turn: AgentTurn, text, keep=('tz',), **run) -> AgentEvent:
-    """A message to `turn`'s chat, run as `turn` was (model, effort, tools, approvals)."""
+def _in_chat(turn: AgentTurn, text, by, keep=('tz',), **run) -> AgentEvent:
+    """A message from `by` to `turn`'s chat, run as `turn` was (model, effort, tools, approvals)."""
     settings = {k: v for k, v in turn.settings.items() if k in TURN_SETTINGS}
-    return agents_inbox.post(AgentEvent.Source.APP, agent=turn.agent, session=turn.session,
+    return agents_inbox.post(AgentEvent.Source.APP, agent=turn.agent, session=turn.session, by=by,
                              text=text, settings=settings, payload={k: turn.settings[k] for k in keep if k in turn.settings},
                              approvals=turn.settings.get('approvals', ''), **run)  # fmt: skip
 
 
-def retry(turn: AgentTurn) -> AgentEvent:
+def retry(turn: AgentTurn, by=None) -> AgentEvent:
     if turn.status in ACTIVE:
         raise Conflict('That turn has not finished yet.')
-    return _in_chat(turn, turn.prompt, keep=('tz', 'quiet'))
+    return _in_chat(turn, turn.prompt, by, keep=('tz', 'quiet'))
 
 
-def steer(turn: AgentTurn, message: str) -> dict:
+def steer(turn: AgentTurn, message: str, by=None) -> dict:
     """A Pi turn takes a steering message mid-turn; with the CLIs it is the chat's next message
     (`agents_inbox._folds`)."""
-    e = _in_chat(turn, message, steer=turn.id)
+    e = _in_chat(turn, message, by, steer=turn.id)
     return {'steered': e.turn_id == turn.id, 'turn_id': e.turn_id, 'event_id': e.id}
 
 

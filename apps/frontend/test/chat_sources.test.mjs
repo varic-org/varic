@@ -26,9 +26,12 @@ const compile = (src, name, edit = (s) => s) => {
 // The leaf's one runtime specifier is the address predicate it shares with Integrations and
 // the node's picker, pointed at that util compiled here (source_picker.test.mjs does the same).
 const IS_SOURCE = compile('../src/utils/isSource.ts', 'isSource.mjs')
-const { chatSources, defaultSelection, listedOnly, projectSources, projectLine, GITHUB_SOURCE_LINE, OFFLINE_LINE } = await import(compile(
+// ...and the one reader of whether this person may use a row.
+const HOST = compile('../src/utils/runnerStatus.ts', 'runnerStatus.mjs')
+const ACCESS = compile('../src/utils/connectionAccess.ts', 'connectionAccess.mjs', s => s.replace("'./runnerStatus'", `'${HOST}'`))
+const { chatSources, defaultSelection, listedOnly, projectSources, projectLine, refusedLine, closedRefusal, GITHUB_SOURCE_LINE, OFFLINE_LINE } = await import(compile(
   '../src/pages/DevToolsPage/ChatTab/chatSources.ts', 'chatSources.mjs',
-  s => s.replace("'../../../utils/isSource'", `'${IS_SOURCE}'`),
+  s => s.replace("'../../../utils/isSource'", `'${IS_SOURCE}'`).replace("'../../../utils/connectionAccess'", `'${ACCESS}'`),
 ))
 
 const row = (id, integration, name, public_config, enabled = true) => ({ id, integration, name, public_config, enabled })
@@ -143,4 +146,41 @@ test('the picker reads projects, then integrations, then GitHub', () => {
 test('a ticked project survives an unknown project list, and goes once the list says so', () => {
   assert.deepEqual(listedOnly(['project-9'], [], false), ['project-9'])
   assert.deepEqual(listedOnly(['project-9'], [], true), [])
+})
+
+// ── a connection limited to other people ─────────────────────────────────────
+
+// What the server sends of a row its reader may not use: name, kind, state — no address.
+const closedDb = { ...row(7, 'database', 'payroll', { engine: 'postgres' }), kind: 'database', access: 'restricted', can_use: false }
+const closedSource = { ...row(8, 'http', 'notion', { preset: 'notion' }), kind: 'source', access: 'restricted', can_use: false }
+const mine = { ...row(9, 'database', 'ledger', { engine: 'postgres', host: 'ledger.internal' }), kind: 'database', access: 'restricted', can_use: true }
+
+test('a connection this person may not use is not offered, ticked by default or kept from a stored choice', () => {
+  const conns = [logs, closedDb, closedSource, mine]
+  assert.deepEqual(chatSources(conns).map(s => s.name), ['ledger', 'logs'])
+  assert.deepEqual(defaultSelection(conns), ['9', '1'])
+  assert.deepEqual(listedOnly(['1', '7', '8', '9'], chatSources(conns)), ['1', '9'])
+})
+
+test('one limited to chosen people that this person CAN use looks like any other row', () => {
+  assert.deepEqual(chatSources([mine]), [{ id: '9', name: 'ledger', host: 'ledger.internal', mark: 'postgres' }])
+})
+
+test('a refused send names what stopped being theirs, from the list as it was', () => {
+  const before = chatSources([logs, warehouse, mine])
+  const after = chatSources([logs, { ...warehouse, can_use: false }, { ...mine, can_use: false }])
+  assert.equal(refusedLine(['1', '2'], before, chatSources([logs, { ...warehouse, can_use: false }])),
+    'You can no longer use warehouse. It is unticked now — send again.')
+  assert.equal(refusedLine(['1', '2', '9'], before, after),
+    'You can no longer use ledger and warehouse. They are unticked now — send again.')
+  // Nothing sent went away: the server's own sentence stands.
+  assert.equal(refusedLine(['1'], before, after), '')
+  assert.equal(refusedLine(undefined, before, after), '')
+})
+
+test('only the server refusing a connection swaps the failed turn\'s words', () => {
+  assert.equal(closedRefusal('You can no longer use Jira. Untick it in Sources and send again.'), true)
+  assert.equal(closedRefusal('You can no longer use Jira and Docs. Untick them in Sources and send again.'), true)
+  assert.equal(closedRefusal('The model server did not answer.'), false)
+  assert.equal(closedRefusal(''), false)
 })

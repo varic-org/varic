@@ -12,10 +12,12 @@ import { useCallback } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { addEdge } from '@xyflow/react'
 import type { Connection, Edge } from '@xyflow/react'
+import type { Connection as Conn } from '../../../services/connectionService'
 import type { WorkflowDef, WorkflowNode, WorkflowEdge } from '../../../services/workflowService'
 import type { NType, StageNodeT } from './workflowCanvas'
 import { PRESETS, KIND_ICON, nodeHeight } from './workflowCanvas'
 import { layout, GAP, freeSpot } from './workflowGeometry'
+import { withoutClosed } from './limited'
 
 // ─── ids + node builders ──────────────────────────────────────────────────────
 let SEQ = 0
@@ -125,8 +127,10 @@ function useOnConnect(setEdges: Dispatch<SetStateAction<Edge[]>>) {
   // A parallel copy: same step, same inputs, same outputs — which is exactly what a
   // fourth review lens is. Placed directly under the original, nudged clear like any
   // other add, so duplicating never re-arranges the graph either (R164).
-function duplicateNode({ nodes, edges, setNodes, setEdges, setSelId }: {
+function duplicateNode({ nodes, edges, connections, setNodes, setEdges, setSelId }: {
   nodes: StageNodeT[]
+  /** The copy leaves behind any connection this person may not use. */
+  connections: Conn[]
   edges: Edge[]
   setNodes: Dispatch<SetStateAction<StageNodeT[]>>
   setEdges: Dispatch<SetStateAction<Edge[]>>
@@ -137,7 +141,7 @@ function duplicateNode({ nodes, edges, setNodes, setEdges, setSelId }: {
     if (!src) return
     const copy: StageNodeT = {
       ...src, id: nid(), selected: false,
-      data: { ...src.data, cfg: { ...(src.data.cfg ?? {}) } },
+      data: { ...src.data, cfg: withoutClosed(connections, src.data.cfg ?? {}) },
       position: freeSpot(nodes, src.position.x, src.position.y + nodeHeight(src.data) + GAP, nodeHeight(src.data)),
     }
     const cloned = edges.flatMap(e => {

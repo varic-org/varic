@@ -7,6 +7,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { Edge } from '@xyflow/react'
 import { workflowService } from '../../../services/workflowService'
 import type { GateProposal, ReviewVerdict, WorkflowRunDetail } from '../../../services/workflowService'
+import { extractError } from '../../../utils/apiError'
 import type { StageNodeT } from './workflowCanvas'
 import { flowToPayload } from './builderGraph'
 
@@ -67,6 +68,14 @@ function builderActions({
     return true
   }
 
+  // The server's own sentence for a refused save, and the step it names selected.
+  const refused = (e: unknown, fallback: string) => {
+    const said = extractError(e, fallback)
+    const step = nodes.find(n => n.data.label && said.includes(`'${n.data.label}'`))
+    if (step) { setSelId(step.id); setSelEdgeId(null) }
+    setNotice(said.startsWith('Could') ? said : `Could not save — ${said}`)
+  }
+
   const persist = async (active: boolean, stay: boolean) => {
     if (blockedOnModel()) return
     setSaving(true); setNotice('')
@@ -77,7 +86,7 @@ function builderActions({
       activeRef.current = active   // keep ▶ Run's payload truthful after a Save/Activate
       if (stay) { setNotice(active ? 'Activated ✓' : 'Saved draft ✓'); setSaving(false) }
       else onExit()
-    } catch { setNotice('Could not save the workflow.'); setSaving(false) }
+    } catch (e) { refused(e, 'Could not save the workflow.'); setSaving(false) }
   }
 
   const runNow = async (triggerPayload?: Record<string, unknown>) => {
@@ -116,13 +125,13 @@ function builderActions({
       // for runs that went on to park at a gate with findings. Say what is true and
       // send them where they can watch it, rather than making them re-run work that
       // is already happening.
-      const err = e as { code?: string; response?: { data?: { detail?: string } } }
+      const err = e as { code?: string }
       if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT') {
         setNotice('Still running — this review is taking a while. Watch it in Runs; '
                   + 'do not start it again or you will review the PR twice.')
         setBuilderView('runs')
       } else {
-        setNotice(err.response?.data?.detail || 'Could not run the workflow.')
+        refused(e, 'Could not run the workflow.')
       }
     } finally { setRunning(false); closeRunPop() }
   }

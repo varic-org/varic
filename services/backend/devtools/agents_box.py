@@ -19,6 +19,7 @@ from . import (
     agents_jobs,
     agents_login,
     agents_pr_branch,
+    agents_seen,
     agents_slack_in,
     agents_slack_tools,
     agents_sources,
@@ -207,7 +208,8 @@ def spec(work: HostWork) -> dict:
         fields.pop(key, None)
     quiet = bool(fields.pop('quiet', False))
     where, tz = fields.pop('where', ''), fields.pop('tz', '') or _zone(turn)
-    fresh = bool(fields.pop('job', None)) or bool(fields.get('review'))
+    run_of = fields.pop('job', None)  # the scheduled job this turn runs, if any
+    fresh = bool(run_of) or bool(fields.get('review'))
     slack = not fields.get('review') and bool(agents_slack_tools.thread_of(turn).get('channel'))
     conn = agents_slack_tools.for_agent(agent) if not fields.get('review') else None
     note, lead = '', ''
@@ -284,11 +286,19 @@ def spec(work: HostWork) -> dict:
         started_at=timezone.now(),
         settings={**turn.settings, 'provider': login['provider']},
     )
-    past = agent.turns.filter(session=turn.session, id__lt=turn.id, status=Status.DONE).order_by(
-        'id'
+    # A stopped or failed turn's tool output sits in the native session too.
+    held = list(
+        agent.turns.filter(session=turn.session, id__lt=turn.id)
+        .exclude(status=Status.QUEUED)
+        .order_by('id')
     )
+    past = [t for t in held if t.status == Status.DONE]
+    left = agents_seen.for_model(agents_sources.actor_of(turn), held)
+    if not fresh:
+        agents_seen.carry(turn.pk, agents_seen.fed(held, left))
     undone = workstream_chat.undone_note(turn)
-    said = '\n\n'.join(filter(None, [undone, agents_inbox.lead(turn), turn.prompt]))
+    built_on = agents_jobs.told(run_of['id']) if run_of else ''
+    said = '\n\n'.join(filter(None, [undone, agents_inbox.lead(turn), turn.prompt, built_on]))
     started = '' if slack else started_by(turn)
     prompt = '\n'.join(filter(None, [f'(Now: {_now(tz)})', started, where, lead, said]))
     if reports := agents_jobs.unseen_reports(turn):
@@ -298,8 +308,9 @@ def spec(work: HostWork) -> dict:
         'source': turn.source, 'checkpoint': builds,
         'start': workstream_chat.forks_from(agent, turn.session) if builds else [],
         'checkpoint_message': workstream_chat.step_message(turn) if builds else ' '.join(turn.prompt.split())[:120],
-        'prompt': prompt, 'fresh': fresh, 'background': (work.params or {}).get('background'),
-        'history': [] if fresh else [{'prompt': t.prompt, 'final_text': t.final_text} for t in past],
+        # A native session holds the past unmasked: someone who may not see it starts anew.
+        'prompt': prompt, 'fresh': fresh or bool(left), 'background': (work.params or {}).get('background'),
+        'history': [] if fresh else [{'prompt': t.prompt, 'final_text': left.get(t.id, t.final_text)} for t in past],
         'agent': fields, 'login': login, **_repo(project, agent, ctx), 'folder': execution.folder(ctx),
         'varic_tools': groups, 'memory': agent.memory, 'files': agents_slack_in.files(turn) or extension_agent.files(turn),
     }  # fmt: skip

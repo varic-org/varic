@@ -11,6 +11,7 @@ reaches the real call site.
 
 from ninja.errors import HttpError
 
+from . import workflow_seen
 from .api_workflow_ns import aw
 from .api_workflow_schemas import GateDecision, RunDefinitionIn
 from .models import NodeRun, WorkflowRun
@@ -31,7 +32,13 @@ def run_definition_endpoint(request, def_id: int, data: RunDefinitionIn = None):
     payload = dict((data.trigger_payload if data else None) or {})
     payload.setdefault('via', 'test-run')
     try:
-        run = run_definition(d, owner=d.project.owner, project=d.project, trigger_payload=payload)
+        run = run_definition(
+            d,
+            owner=d.project.owner,
+            project=d.project,
+            trigger_payload=payload,
+            started_by=request.user,
+        )
     except ConcurrentRunRefused as exc:
         # 409, not 400: nothing is wrong with the request — the same workflow is already
         # running against this PR. Its own message is the whole explanation, so it goes
@@ -40,13 +47,14 @@ def run_definition_endpoint(request, def_id: int, data: RunDefinitionIn = None):
     except Exception as exc:
         raise HttpError(400, f'Could not run: {exc}')
     run = aw._owned_run(request, run.id)
-    return {**aw._run_row(run), 'node_runs': [aw._node_run_row(nr) for nr in run.node_runs.all()]}
+    return workflow_seen.run_out(request.user, run)
 
 
 @router.post('/runs/{run_id}/gate/approve/', response=WorkflowRunDetail)
 def approve_gate_endpoint(request, run_id: int, data: GateDecision):
     """Settle a paused gate and resume."""
     run = aw._owner_run(request, run_id)
+    workflow_seen.answerable(request.user, run)
     if run.status != WorkflowRun.Status.AWAITING_APPROVAL:
         raise HttpError(409, f'run is {run.status}, not awaiting approval')
 
@@ -102,4 +110,4 @@ def approve_gate_endpoint(request, run_id: int, data: GateDecision):
         else:
             raise HttpError(400, f'GitHub rejected the review: {aw._github_error_reason(exc)}')
     run = aw._owned_run(request, run.id)
-    return {**aw._run_row(run), 'node_runs': [aw._node_run_row(nr) for nr in run.node_runs.all()]}
+    return workflow_seen.run_out(request.user, run)

@@ -71,6 +71,9 @@ class LastRunSummary(Schema):
     reason: str = ''
     ok_count: int = 0
     failed_count: int = 0
+    # The connections its first failed step used that this reader may not use: why `reason`
+    # is blank.
+    hidden_by: list[str] = []
 
 
 class WorkflowDefRow(Schema):
@@ -129,6 +132,9 @@ class NodeRunRow(Schema):
     # `kind` and, since PR-6, `t` (seconds since the step started); a pre-capture run's
     # events have no `t` and are served as stored.
     trace: list[dict[str, Any]] | None = None
+    # The connections this step, or one before it, used that this reader may not use: its
+    # inputs, outputs, trace and error are not sent.
+    hidden_by: list[str] = []
 
     @model_serializer(mode='wrap')
     def _omit_absent_trace(self, handler):
@@ -161,6 +167,8 @@ class WorkflowRunRow(Schema):
     failed_count: int = 0
     # The sum of the steps' model spend.
     cost_usd: float | None = None
+    # As on `LastRunSummary`: why `reason` and `error` are blank.
+    hidden_by: list[str] = []
 
 
 class WorkflowRunDetail(WorkflowRunRow):

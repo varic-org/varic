@@ -5,7 +5,15 @@ export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 export interface AgentSources { ids: string[] | null; change: string[] }
 /** A connected source an agent there may tick (`GET /api/agents/sources/`); `problem` is why it
  *  can't be asked now, in the resolver's words ('' when it can). */
-export interface SourceRow { id: string; name: string; host: string; problem: string; database: boolean; mark?: string }
+export interface SourceRow {
+  id: string; name: string; host: string; problem: string; database: boolean; mark?: string
+  /** Only chosen people may use it (this person is one). Absent from an older server. */
+  limited?: boolean
+  /** This agent holds it: it can use it for anyone who talks to it. */
+  agent_given?: boolean
+  /** This person may not use it; it is listed because this agent holds it. */
+  through_agent?: boolean
+}
 
 export interface AgentInput {
   name: string
@@ -178,6 +186,9 @@ export interface AgentTurn {
   checkpoint?: TurnCheckpoint
   started_at: string | null
   ended_at: string | null
+  /** The limited connections it used that this reader may not use; then its answer, steps
+   *  and error are not sent. Empty: shown. */
+  hidden_by?: string[]
 }
 
 /** A message to an agent (an event): one a run answers, or one that waits for its chat's run to end. */
@@ -205,6 +216,7 @@ export interface AgentStep {
 export interface AgentSteps {
   steps: AgentStep[]
   turn_status: TurnStatus
+  hidden_by?: string[]
 }
 
 /** `installed` null: unknown here — a cloud project's box has the harnesses, and checks them per turn. */
@@ -270,6 +282,8 @@ export interface AgentSession {
   last_at: string
   /** With a search: the first message or answer that matched. */
   match: string
+  /** As on a turn: its answer and error are not sent. */
+  hidden_by?: string[]
 }
 
 /** `cost_usd` is null when every run in the group is unpriced. */

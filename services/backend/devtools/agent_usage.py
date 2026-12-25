@@ -12,6 +12,7 @@ from django.db.models.functions import TruncDate
 
 from llm_core.catalog.pricing import compute_cost_usd
 
+from . import hidden_words
 from .models import AgentTurn, AgentUsage, ExtensionBuild
 
 log = logging.getLogger(__name__)
@@ -87,12 +88,15 @@ def _line(text) -> str:
     return next((x.strip() for x in (text or '').translate(MARKS).splitlines() if x.strip()), '')
 
 
-def outcome(turn: AgentTurn | None, status: str) -> str:
-    """What a run came to, in one line: its answer's first line, or why it failed."""
+def outcome(turn: AgentTurn | None, status: str, hidden=False) -> str:
+    """What a run came to, in one line: its answer's first line, or why it failed. `hidden`: it
+    used a connection the reader may not use, so neither is said."""
     if status == AgentTurn.Status.CANCELLED:
         return 'Stopped'
     if turn is None:
         return 'Failed' if status == AgentTurn.Status.FAILED else ''
+    if hidden:
+        return 'Failed' if status == AgentTurn.Status.FAILED else hidden_words.OUTCOME
     if status == AgentTurn.Status.FAILED:
         why = _line(turn.error)
         return f'Failed: {why}'[:OUTCOME] if why else 'Failed'
@@ -158,7 +162,12 @@ def with_builds(turns: list[dict]) -> list[dict]:
     return turns
 
 
-def report(agent, days: int, tz: ZoneInfo, viewer_id: int | None = None) -> dict:
+def report(agent, days: int, tz: ZoneInfo, viewer=None) -> dict:
+    """What its runs cost and came to, as `viewer` may read it."""
+    from .agents_seen import hidden
+    from .connection_scope import through
+
+    viewer_id = getattr(viewer, 'pk', None)
     today = datetime.now(tz).date()
     first = today - timedelta(days=days - 1)
     rows = AgentUsage.objects.filter(
@@ -191,6 +200,7 @@ def report(agent, days: int, tz: ZoneInfo, viewer_id: int | None = None) -> dict
         rows.select_related('turn__trigger', 'turn__sent_by').order_by('-ended_at')[:RECENT]
     )
     why = failed_builds([u.turn_id for u in recent if u.turn_id])
+    closed = hidden(through(agent, viewer), [u.turn for u in recent]) if viewer else {}
     return {
         'days': days, 'tz': str(tz),
         'totals': {'runs': runs, 'failed': t['failed'], 'cost_usd': _f(t['cost']),
@@ -215,7 +225,8 @@ def report(agent, days: int, tz: ZoneInfo, viewer_id: int | None = None) -> dict
              'cost_usd': None if u.cost_usd is None else float(u.cost_usd),
              'priced_by': u.priced_by, 'duration_ms': u.duration_ms, 'ended_at': u.ended_at,
              'chat_exists': u.turn_id is not None,
-             'outcome': build_outcome(why[u.turn_id]) if u.turn_id in why
+             'outcome': outcome(u.turn, u.status, True) if u.turn_id in closed
+             else build_outcome(why[u.turn_id]) if u.turn_id in why
              else outcome(u.turn, u.status),
              'started_by': started_by(u.turn, u.source, viewer_id)}
             for u in recent

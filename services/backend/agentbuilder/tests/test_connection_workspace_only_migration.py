@@ -40,6 +40,7 @@ class ConnectionWorkspaceOnlyMigration(TransactionTestCase):
         state = executor.loader.project_state(AFTER).apps
         self.C = state.get_model('agentbuilder', 'Connection')
         self.W = state.get_model('agentbuilder', 'WorkflowDefinition')
+        self.Run = state.get_model('agentbuilder', 'WorkflowRun')
 
     def tearDown(self):
         executor = MigrationExecutor(connection)
@@ -131,8 +132,6 @@ class ConnectionWorkspaceOnlyMigration(TransactionTestCase):
         self.assertEqual(wf.nodes[2]['config']['connection'], str(db.pk))
 
     def test_a_run_that_can_still_resume_replays_the_kept_row(self):
-        from ..models import WorkflowRun
-
         self.migrate(BEFORE)
         self.user = User.objects.create_user('own', 'own@t.com', 'pw')
         one = mkproject_at(TABLES, name='One', owner=self.user)
@@ -141,12 +140,12 @@ class ConnectionWorkspaceOnlyMigration(TransactionTestCase):
         new = self.row(project=two, age=1)
         node = {'id': 'r', 'type': 'action', 'config': {'cfg': {'connection': str(old.pk)}}}
         runs = {
-            status: WorkflowRun.objects.create(
-                owner=self.user,
+            status: self.Run.objects.create(
+                owner_id=self.user.id,
                 project_id=one.pk,
                 status=status,
                 spec={'nodes': [node], 'edges': []},
-            )
+            )  # fmt: skip
             for status in ('awaiting_approval', 'running', 'done')
         }
 

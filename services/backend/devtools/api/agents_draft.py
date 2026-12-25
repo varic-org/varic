@@ -27,7 +27,9 @@ def draft_turn(request, data: AgentDraftTurn):
     it would run on (`project_id`) or on none. Nothing is saved."""
     agent, project = _where(request, data)
     messages = [m.dict() for m in data.messages]
-    return agents_draft.turn(agent, project, data.model.strip(), messages, data.form)
+    return agents_draft.turn(
+        agent, project, data.model.strip(), messages, data.form, actor=request.user
+    )
 
 
 @router.post('/draft/needs/')
@@ -35,7 +37,9 @@ def draft_needs(request, data: AgentDraftNeeds):
     """Which of a reply's needs are still missing. Asks no model."""
     agent, project = _where(request, data)
     needs = [n.dict() for n in data.needs]
-    return agents_draft.recheck(agent, project, data.model.strip(), data.form, needs)
+    return agents_draft.recheck(
+        agent, project, data.model.strip(), data.form, needs, actor=request.user
+    )
 
 
 @router.post('/{int:agent_id}/take-back/')

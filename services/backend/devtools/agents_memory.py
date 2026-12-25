@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from agents_core import memory
 
-from . import agents_review
+from . import agents_review, agents_seen, hidden_words
 from .models import Agent
 
 PATH = re.compile(r'^(MEMORY\.md|PEOPLE\.md|(skills|archive)/\w[\w.-]*(/\w[\w.-]*)+)$')
@@ -106,6 +106,8 @@ def tool(turn, name, args) -> str:
     review) held whole for a person when it is more than adds and a new skill."""
     if name == 'remember' or (name == 'memory' and 'file' in args and 'target' not in args):
         name, args = _from_remember(args)
+    if closed := agents_seen.closed_to_all(turn):
+        raise ValueError(hidden_words.not_saved(closed))
     review = turn.source == agents_review.SOURCE
     if review and name == 'skill' and args.get('action') == 'remove':
         raise ValueError('A review does not remove skills: archive a stale one.')

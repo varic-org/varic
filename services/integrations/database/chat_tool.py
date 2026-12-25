@@ -138,7 +138,7 @@ def query_database(rows, connection_name, sql, log=None, private_ok=True) -> str
     same call — a failed dial that left no trace is a source the account says nothing about.
     """
     name = str(connection_name or '').strip()
-    row = _match(databases(rows), name)
+    row = match(databases(rows), name)
     if row is None:
         return _unknown(name, databases(rows))
     statement = str(sql or '').strip()
@@ -149,15 +149,15 @@ def query_database(rows, connection_name, sql, log=None, private_ok=True) -> str
     try:
         got = backend.fetch(statement, read_only=True, limit=ROW_CAP)
     except DatabaseError as exc:
-        _record(log, row['name'], started, reason=str(exc))
+        _record(log, row, started, reason=str(exc))
         return f'{row["name"]}: {exc}'
     except Exception as exc:  # noqa: BLE001 — the model reads the failure, the turn lives
         # The engine classifies every driver error into a sentence before it gets here;
         # anything left is named by TYPE only, because a raw driver line carries the host,
         # the port and the user (`postgres.refusal`'s reason for existing).
-        _record(log, row['name'], started, reason=f'database error: {type(exc).__name__}')
+        _record(log, row, started, reason=f'database error: {type(exc).__name__}')
         return f'{row["name"]}: database error: {type(exc).__name__}'
-    _record(log, row['name'], started, read_only=bool(got['read_only']))
+    _record(log, row, started, read_only=bool(got['read_only']))
     return _answer(row['name'], got['rows'], backend, statement)
 
 
@@ -200,6 +200,11 @@ class Databases:
     def run(self, args):
         return run(self.rows, args, log=self.calls, private_ok=self.private_ok)
 
+    @property
+    def dialled(self):
+        """`{connection id: None}` of the rows this turn queried, answered or not."""
+        return dict.fromkeys(c['id'] for c in self.calls)
+
     def names(self):
         """The databases that ANSWERED, in first-read order — the account's `used`."""
         return _distinct(call['source'] for call in self.calls if not call['reason'])
@@ -239,7 +244,7 @@ class Databases:
 # ── the parts ────────────────────────────────────────────────────────────────
 
 
-def _match(known, name):
+def match(known, name):
     """The connection this name means. Exact first, then case-insensitively — a model
     retyping a name out of a list gets the case wrong before it gets the name wrong."""
     for row in known:
@@ -342,12 +347,13 @@ def _cell(value) -> str:
     return text if len(text) <= _CELL else text[:_CELL] + '…'
 
 
-def _record(log, name, started, *, read_only=False, reason=''):
+def _record(log, row, started, *, read_only=False, reason=''):
     if log is None:
         return
     log.append(
         {
-            'source': name,
+            'source': row['name'],
+            'id': row.get('id'),
             # The path the query RAN as, off the ENGINE's own answer — never the path it was
             # asked for. `live.fetch` returns one precisely so a report says what was
             # enforced; a row labelled 'query' would mean the read-only path did not hold.

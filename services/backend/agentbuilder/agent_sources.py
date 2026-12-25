@@ -63,14 +63,14 @@ def wants_sources(config) -> bool:
     return str(raw or '').strip().lower() in ('true', '1', 'yes')
 
 
-def _rows(project, workspace=None, consult_only=False):
-    """The connection rows a project may use -- its own and its workspace's; with no project,
-    the workspace's alone (`connection_scope.visible`) -- in the plain-dict shape the resolver
-    reads. `secret_config` is the decrypt-on-access view; an undecryptable row reads as `{}`
+def _rows(project, workspace=None, consult_only=False, *, actor):
+    """The connection rows `actor` may use there -- the project's own and its workspace's; with
+    no project, the workspace's alone (`connection_scope.usable`) -- in the plain-dict shape
+    the resolver reads. `actor` is the person behind the turn, or `connection_scope.SYSTEM`. `secret_config` is the decrypt-on-access view; an undecryptable row reads as `{}`
     there, so it is "no headers" here and never a crash. `consult_only`: only rows a turn can
     consult -- a source (`is_source`), or a database -- so no other row's secret is decrypted."""
     from credentials_core.sources import is_source
-    from devtools.connection_scope import visible
+    from devtools.connection_scope import usable
 
     return [
         {
@@ -82,14 +82,14 @@ def _rows(project, workspace=None, consult_only=False):
             'enabled': c.enabled,
             'secret_config': c.secret_config,
         }
-        for c in visible(project, workspace).order_by('id')
+        for c in usable(actor, project, workspace).order_by('id')
         if not consult_only
         or c.integration == 'database'
         or is_source({'public_config': c.public_config, 'integration': c.integration})
     ]
 
 
-def project_sources(project, selected=None):
+def project_sources(project, selected=None, *, actor):
     """`(sources, not_reached)` — the shared resolver over this plane's rows, restricted
     to `selected` ids when the node named some. Nothing is dialled here; reachability is
     the runtime's fact and joins the list afterwards."""
@@ -97,13 +97,16 @@ def project_sources(project, selected=None):
 
     from .mcp_oauth.refresh import fresh
 
-    rows = fresh(_rows(project), selected)
+    rows = fresh(_rows(project, actor=actor), selected)
     sources, unreached = resolve_sources(rows, plane(), selected)
     sources, refused = guard(sources, private_ok=on_this_computer())
     return sources, [*unreached, *refused]
 
 
-def for_step(ctx, project, tool_ids=()):
+DIALLED = 'sources_dialled'
+
+
+def for_step(ctx, project, tool_ids=(), *, actor):
     """`(runtime, unreached, brief)` — everything a step needs to use the project's
     sources, resolved, dialled and reported in one call.
 
@@ -112,7 +115,10 @@ def for_step(ctx, project, tool_ids=()):
                       `runtime.unreached()` on the way out
       - `brief`     — what the model is told it can ask, cannot ask and why, and can read
     """
-    sources, unreached = project_sources(project, selected_ids(ctx.config))
+    sources, unreached = project_sources(project, selected_ids(ctx.config), actor=actor)
+    if dialled := sorted({int(s['id']) for s in sources if str(s.get('id', '')).isdigit()}):
+        # Who may see this step, and every step after it, in the run (`workflow_seen`).
+        ctx.emit({'kind': DIALLED, 'connection_ids': dialled})
     runtime = sources_mod.build(
         sources, sources_mod.caps(ctx.config), ctx.emit, not_reached=unreached
     )

@@ -11,7 +11,9 @@ import type { CanvasPalette } from './workflowCanvas'
 import { MONO } from './workflowCanvas'
 import { sectionHead, typeNote } from './inspectorMeta'
 import { RepoPicker } from '../../../components/RepoPicker'
+import type { ReactNode } from 'react'
 import type { InspectorCtx } from './inspectorCtx'
+import { closedDbHelp, closedOptionLabel, dbOptionLabel } from './limited'
 import { COMPARATORS, needsValue, OPS } from './inspectorOptions'
 
 const intgTab = (pal: CanvasPalette) => <Box as="span" fontSize="11px" color={pal.muted2}>Integrations tab</Box>
@@ -34,29 +36,39 @@ function ghRepoField({ sec, pal, note, help, dirtify, ghConns, ghRepos, ghLoadin
   )
 }
 
-function queryForm({
-  flabel, lref, note, help, sec, pal, dirtify, setDirty, refs, name, setName, dbConns, connId,
-  setConnId, genPrompt, setGenPrompt, genBusy, genMsg, runGenerate, query, setQuery,
-  readOnly, setReadOnly,
-}: InspectorCtx) {
+/** "Which database": the ones this person may pick, and the one the step already keeps when
+ *  it is limited to other people -- shown selected, named, and not theirs to swap. */
+function dbSelect({ note, help, dirtify, dbConns, closedDb, connId, setConnId, step }: InspectorCtx, empty: ReactNode) {
+  if (dbConns.length === 0 && !closedDb) return note(empty)
+  const helpId = `closed-db-${step.id}`
+  return (
+    <>
+      <Select value={connId} disabled={Boolean(closedDb)} aria-describedby={closedDb ? helpId : undefined} onChange={e => dirtify(setConnId)(e.target.value)} w="100%">
+        <option value="">— choose a database —</option>
+        {dbConns.map(c => <option key={c.id} value={String(c.id)}>{dbOptionLabel(c)}</option>)}
+        {closedDb && <option value={String(closedDb.id)} disabled>{closedOptionLabel(closedDb)}</option>}
+      </Select>
+      {closedDb && <Box id={helpId}>{help(closedDbHelp(closedDb))}</Box>}
+    </>
+  )
+}
+
+function queryForm(ctx: InspectorCtx) {
+  const {
+    flabel, lref, help, sec, pal, dirtify, setDirty, refs, name, setName, closedDb,
+    genPrompt, setGenPrompt, genBusy, genMsg, runGenerate, query, setQuery, readOnly, setReadOnly,
+  } = ctx
   return (
           <>
             <Box {...sec}>{flabel('Name')}<Input value={name} onChange={e => dirtify(setName)(e.target.value)} w="100%" /></Box>
             <Box {...sec}>
               {sectionHead(pal, 'Which database', intgTab(pal))}
-              {dbConns.length === 0
-                ? note(<>No database connections yet — add one in the <b>Integrations</b> tab, then pick it here.</>)
-                : (
-                  <Select value={connId} onChange={e => dirtify(setConnId)(e.target.value)} w="100%">
-                    <option value="">— choose a database —</option>
-                    {dbConns.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
-                  </Select>
-                )}
+              {dbSelect(ctx, <>No database connections yet — add one in the <b>Integrations</b> tab, then pick it here.</>)}
             </Box>
             <Box {...sec}>
               {flabel('Describe what to fetch')}
               <Textarea value={genPrompt} onChange={e => dirtify(setGenPrompt)(e.target.value)} rows={2} w="100%" placeholder="e.g. stuck video jobs older than 2 hours" />
-              <Button variant="outline" mt="8px" fontSize="12px" px="12px" py="6px" h="auto" loading={genBusy} disabled={genBusy} onClick={runGenerate}>✨ Generate query</Button>
+              <Button variant="outline" mt="8px" fontSize="12px" px="12px" py="6px" h="auto" loading={genBusy} disabled={genBusy || Boolean(closedDb)} onClick={runGenerate}>✨ Generate query</Button>
               {genMsg && <Text mt="7px" fontSize="11px" color={genMsg.kind === 'err' ? pal.dangerText : pal.warnText}>{genMsg.text}</Text>}
               {help('Generates SQL from the connection’s schema for you to review below — it never runs until you Test/Activate.')}
             </Box>
@@ -99,24 +111,15 @@ function actionForm(ctx: InspectorCtx) {
   )
 }
 
-function destForm({
-  flabel, lref, note, help, sec, pal, dirtify, setDirty, refs, name, setName, dbConns, connId,
-  setConnId, query, setQuery,
-}: InspectorCtx) {
+function destForm(ctx: InspectorCtx) {
+  const { flabel, lref, note, help, sec, pal, dirtify, setDirty, refs, name, setName, query, setQuery } = ctx
   return (
           <>
             <Box {...sec}>{flabel('Name')}<Input value={name} onChange={e => dirtify(setName)(e.target.value)} w="100%" /></Box>
             <Box {...sec}>{note(<><b>⚠ Destructive</b> — this writes to your database (commits). Put a <b>Human gate</b> before it.</>)}</Box>
             <Box {...sec}>
               {sectionHead(pal, 'Which database', intgTab(pal))}
-              {dbConns.length === 0
-                ? note(<>No database connections yet — add one in the <b>Integrations</b> tab.</>)
-                : (
-                  <Select value={connId} onChange={e => dirtify(setConnId)(e.target.value)} w="100%">
-                    <option value="">— choose a database —</option>
-                    {dbConns.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
-                  </Select>
-                )}
+              {dbSelect(ctx, <>No database connections yet — add one in the <b>Integrations</b> tab.</>)}
             </Box>
             <Box {...sec}>{lref('Write statement', refs, t => { setQuery(q => q + t); setDirty(true) })}<Textarea value={query} onChange={e => dirtify(setQuery)(e.target.value)} rows={4} w="100%" fontFamily={MONO} fontSize="12px" placeholder="UPDATE jobs SET status='queued' WHERE id = {{ For each row · ... }}" /></Box>
             <Box {...sec}>{help(<>Runs an UPDATE/DELETE and commits. Use <b>{'{ } insert'}</b> to target a specific row from an earlier step.</>, '0')}</Box>

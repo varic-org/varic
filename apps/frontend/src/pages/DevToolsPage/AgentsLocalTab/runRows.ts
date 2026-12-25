@@ -3,6 +3,7 @@
 import type { AgentTurn, AgentUsageRun, TurnStatus } from '../../../services/agentsLocalTypes'
 import type { AgentTrigger } from '../../../services/agentsTriggerTypes'
 import { triggerLabel } from './triggerPresentation'
+import { HIDDEN, isHidden } from '../../../utils/connectionAccess'
 
 /** One page of `/turns/`: the newest this many show first, older pages load on demand. */
 export const RUN_CAP = 50
@@ -56,10 +57,11 @@ function startedBy(t: AgentTurn, triggers: AgentTrigger[] | null, bot: string): 
 /** What a run paused on an approval is called everywhere. */
 export const NEEDS_APPROVAL = 'Needs approval'
 
-export function outcome(t: Pick<AgentTurn, 'status' | 'waiting' | 'error' | 'final_text'>): string {
+export function outcome(t: Pick<AgentTurn, 'status' | 'waiting' | 'error' | 'final_text' | 'hidden_by'>): string {
   if (t.status === 'running') return t.waiting ? NEEDS_APPROVAL : 'Working…'
   if (t.status === 'queued') return 'Queued, waiting to start'
   if (t.status === 'cancelled') return 'Stopped'
+  if (isHidden(t)) return t.status === 'failed' ? 'Failed' : HIDDEN.outcome
   if (t.status === 'failed') { const why = firstLine(t.error); return why ? `Failed: ${why}` : 'Failed' }
   const said = firstLine(t.final_text)
   return !said ? 'No answer' : /^NOTHING\b/i.test(said) ? 'Nothing to raise' : said

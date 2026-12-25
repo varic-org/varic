@@ -11,7 +11,7 @@ import { applySourcesMode } from './sourcesMode'
 function applyStep({
   step, onApply, setDirty, isTransform, isCondition, isTrigger, isAgent, isLlm,
   isQuery, isAction, isDest, isRead, isGithubComment, isGithubRead,
-  readIsDiff, actIntg, actCap, dbConns, ghConns, models, name, op, by, desc, limit,
+  readIsDiff, actIntg, actCap, dbConns, closedDb, ghConns, models, name, op, by, desc, limit,
   whereField, whereIs, whereValue, condField, condIs, condValue, trg, freq, time,
   dow, dom, trgInputs, trgPr, skillIds, model, instructions, stepTools, sourcesMode, sourceIds, repeatOver,
   mergeItem, options, issueCfg, isCreateIssue,
@@ -78,7 +78,7 @@ function applyStep({
       const cfg = Object.fromEntries(Object.entries(issueCfg).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()]))
       onApply(step.id, { label: name || 'Create ticket', sub: cfg.fingerprint ? 'tracker · by fingerprint' : 'tracker · finding → ticket', cfg })
     } else if (isQuery) {
-      const conn = dbConns.find(c => String(c.id) === connId)
+      const conn = dbConns.find(c => String(c.id) === connId) ?? closedDb
       const sub = conn ? `${conn.name}${readOnly ? ' · read-only' : ''}` : 'Database · pick a connection'
       onApply(step.id, { label: name, sub, cfg: { integration: 'database', capability: 'query', connection: connId, query, read_only: String(readOnly), prompt: genPrompt } })
     } else if (isAction) {
@@ -90,7 +90,7 @@ function applyStep({
         onApply(step.id, { label: name, cfg: { integration: actIntg, capability: actCap } })
       }
     } else if (isDest) {
-      const conn = dbConns.find(c => String(c.id) === connId)
+      const conn = dbConns.find(c => String(c.id) === connId) ?? closedDb
       const sub = conn ? `${conn.name} · write` : 'Database · write · destructive'
       onApply(step.id, { label: name, sub, cfg: { integration: 'database', capability: 'write', connection: connId, sql: query } })
     } else if (isRead) {

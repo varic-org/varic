@@ -208,7 +208,15 @@ function useChatActions({
         b.messages = last && last.role === 'assistant' && last.content === ''
           ? [...b.messages.slice(0, -1), withTrace]
           : [...b.messages, withTrace]
-        args.onError?.()
+        const truer = args.onError?.(error)
+        if (truer) {
+          void truer.then((said) => {
+            const now = chatBuffersRef.current.get(cur)
+            if (!said || !now) return
+            now.messages = now.messages.map(m => (m.clientKey === errMsg.clientKey ? { ...m, content: said } : m))
+            bumpBuffers()
+          })
+        }
         bumpBuffers()
       },
       args.model,

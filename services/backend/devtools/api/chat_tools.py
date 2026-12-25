@@ -420,4 +420,6 @@ def _project_rows(project):
         return []
     from agentbuilder.agent_sources import _rows
 
-    return _rows(project)
+    from ..connection_scope import SYSTEM
+
+    return _rows(project, actor=SYSTEM)

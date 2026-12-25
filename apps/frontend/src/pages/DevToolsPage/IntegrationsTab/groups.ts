@@ -18,6 +18,7 @@
 // Run: npm test -w apps/frontend  (test/connection_groups.test.mjs)
 import type { Connection } from '../../../services/connectionTypes'
 import type { CatalogEngine } from '../../../services/integrationsCatalogTypes'
+import { canUse } from '../../../utils/connectionAccess'
 import { hasAddress } from '../../../utils/isSource'
 import { CATALOG_BY_ID, markIdOf } from './catalog'
 
@@ -99,6 +100,9 @@ export const DOORS: Record<Group, DoorState> = { varic: 'none', sources: 'door',
  * engine says, so the answer never waits on the catalog's round trip.
  */
 export function groupOf(row: Connection): Group {
+  // A row closed to its reader has lost its address: the served kind files it.
+  if (!canUse(row) && row.kind === 'source') return 'sources'
+  if (!canUse(row) && row.kind === 'database') return 'data'
   if (hasAddress(row)) return 'sources'
   const card = CATALOG_BY_ID[markIdOf(row.integration, row.public_config, null)]
   return card?.role === 'acts' ? 'varic' : 'data'

@@ -15,11 +15,13 @@ import { Box, Button, Flex, Menu, MenuContent, MenuItem, MenuTrigger, Text } fro
 import { MoreHorizontal } from '@varic/ui/icons'
 import type { Connection } from '../../../services/connectionTypes'
 import type { CatalogEngine } from '../../../services/integrationsCatalogTypes'
+import type { Who } from './access'
 import { markIdOf, typeLabelOf } from './catalog'
 import { isEnabled, markTone, rowVerdict, stampsOf } from './credentialState'
 import type { ValidationState } from './credentialState'
 import { isSupported } from './groups'
 import { RowLine } from './RowLine'
+import { ShareButton } from './ShareButton'
 
 export interface ConnectionRowProps {
   row: Connection
@@ -38,10 +40,14 @@ export interface ConnectionRowProps {
   /** Turn this connection off, or back on. Turning off keeps everything; `onRemove`
    *  destroys the secret. */
   onSetEnabled: (enabled: boolean) => void
+  /** Who may use it, as a pill on the title line (absent = say nothing). */
+  who?: Who | null
+  /** Open "Who can use this". Passed only where this person decides. */
+  onAccess?: () => void
 }
 
 export function ConnectionRow({
-  row, note, engines, state, checking, busy, now, onCheck, onEdit, onRemove, onSetEnabled,
+  row, note, engines, state, checking, busy, now, onCheck, onEdit, onRemove, onSetEnabled, who, onAccess,
 }: ConnectionRowProps) {
   const [confirming, setConfirming] = useState(false)
   const shown: ValidationState = checking ? 'checking' : state
@@ -74,6 +80,7 @@ export function ConnectionRow({
       tone={markTone(shown)}
       title={row.name}
       type={typeLabelOf(row.integration, row.public_config, engines)}
+      who={who}
       sentence={verdict.sentence}
       sentenceColor={verdict.color}
       dimmed={verdict.dimmed}
@@ -94,6 +101,7 @@ export function ConnectionRow({
               so `Check now` was offered on every connection, and on ~20 of the 23 catalog
               integrations it could only ever 400. `slotPolicy` answered the same question
               for the two identity slots and was never consulted here. */}
+          {onAccess && <ShareButton connId={row.id} name={row.name} busy={busy} onClick={onAccess} />}
           <RowMenu name={row.name} busy={busy} canCheck={supported && row.can_check && enabled}
             canReplace={supported} enabled={enabled}
             onCheck={onCheck} onEdit={onEdit} onSetEnabled={supported ? onSetEnabled : undefined}

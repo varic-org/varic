@@ -34,8 +34,22 @@ const IS_SOURCE = join(out, 'isSource.mjs')
 writeFileSync(IS_SOURCE, transformSync(readFileSync(join(here, '../src/utils/isSource.ts'), 'utf8'), { loader: 'ts', format: 'esm' }).code)
 
 const { sourceHost } = await import(IS_SOURCE)
+// Whether this person may use a row is read through one util, and what a limited row says
+// comes from the builder's own leaf: both compiled here and pointed at.
+const compiled = (src, name, edit = (s) => s) => {
+  const file = join(out, name)
+  writeFileSync(file, transformSync(edit(readFileSync(join(here, src), 'utf8')), { loader: 'ts', format: 'esm' }).code)
+  return file
+}
+const HOST = compiled('../src/utils/runnerStatus.ts', 'runnerStatus.mjs')
+const ACCESS = compiled('../src/utils/connectionAccess.ts', 'connectionAccess.mjs', s => s.replace("'./runnerStatus'", `'${HOST}'`))
+const LIMITED = compiled(`${TAB}/limited.ts`, 'limited.mjs', s => s.replace("'../../../utils/connectionAccess'", `'${ACCESS}'`))
+const { pickableDatabases, closedPick, dbOptionLabel, closedOptionLabel, closedDbHelp, heldHelp, closedOf, withoutClosed, heldStepHelp } = await import(LIMITED)
 const { sourcesModeFrom, applySourcesMode, sourceRows, countMeta, SOURCES_SELECTED, USE_PROJECT_SOURCES } =
-  await load(`${TAB}/sourcesMode.ts`, 'sourcesMode.mjs', s => s.replace("'../../../utils/isSource'", `'${IS_SOURCE}'`))
+  await load(`${TAB}/sourcesMode.ts`, 'sourcesMode.mjs', s => s
+    .replace("'../../../utils/isSource'", `'${IS_SOURCE}'`)
+    .replace("'../../../utils/connectionAccess'", `'${ACCESS}'`)
+    .replace("'./limited'", `'${LIMITED}'`))
 
 // ── the stored form, both directions ─────────────────────────────────────────
 
@@ -189,4 +203,82 @@ test('rejected and expired rows say so in the warn tone', () => {
 test('a renamed source is simply its new name — the id is what is stored', () => {
   const [row] = sourceRows([conn({ id: 12, name: 'sentry (prod)' })], [12])
   assert.deepEqual([row.id, row.name, row.removed], [12, 'sentry (prod)', false])
+})
+
+// ── connections limited to chosen people ─────────────────────────────────────
+
+const closedConn = (over) => conn({ public_config: { preset: 'notion' }, kind: 'source', access: 'restricted', can_use: false, ...over })
+
+test('a limited source this person can use is offered, and says who can use it', () => {
+  const [row] = sourceRows([conn({ id: 4, name: 'jira', access: 'restricted', can_use: true })], [])
+  assert.equal(row.line2, `${row.host} · Chosen people only`)
+  assert.equal(row.closed, false)
+  // A reason it will not be reached still wins the line.
+  const [off] = sourceRows([conn({ id: 4, access: 'restricted', can_use: true, enabled: false })], [])
+  assert.match(off.line2, /Turned off in Integrations/)
+})
+
+test('one limited to other people is kept, by name, when the step already ticks it', () => {
+  const rows = sourceRows([conn({ id: 2, name: 'logs' }), closedConn({ id: 7, name: 'notion' })], [7])
+  assert.deepEqual(rows.map(r => [r.name, r.closed, r.removed]), [['logs', false, false], ['notion', true, false]])
+  assert.equal(rows[1].line2, "Limited to chosen people — you can't change it")
+  assert.equal(rows[1].tone, 'muted')
+})
+
+test('one limited to other people and not ticked is not listed at all', () => {
+  assert.deepEqual(sourceRows([conn({ id: 2, name: 'logs' }), closedConn({ id: 7 })], []).map(r => r.name), ['logs'])
+  assert.deepEqual(sourceRows([closedConn({ id: 7 })], []), [])
+})
+
+test('"N connected" counts only what this person may use; "N of M ticked" is unchanged', () => {
+  const rows = sourceRows([conn({ id: 2, name: 'logs' }), closedConn({ id: 7, name: 'notion' })], [7])
+  assert.equal(countMeta('all', 'ready', rows, [7]), '1 connected')
+  assert.equal(countMeta('selected', 'ready', rows, [7]), '1 of 2 ticked')
+})
+
+test('the database select offers what this person may use and names the one a step keeps', () => {
+  const db = (over) => conn({ integration: 'database', public_config: { engine: 'postgres' }, kind: 'database', ...over })
+  const open = db({ id: 1, name: 'app' })
+  const mine = db({ id: 2, name: 'ledger', access: 'restricted', can_use: true })
+  const theirs = db({ id: 3, name: 'payroll', access: 'restricted', can_use: false })
+  const all = [open, mine, theirs, conn({ id: 4, name: 'logs' })]
+  assert.deepEqual(pickableDatabases(all).map(c => c.name), ['app', 'ledger'])
+  assert.deepEqual([open, mine].map(dbOptionLabel), ['app', 'ledger · chosen people only'])
+  assert.equal(closedPick(all, '3'), theirs)
+  assert.equal(closedPick(all, '2'), null)
+  assert.equal(closedPick(all, ''), null)
+  assert.equal(closedOptionLabel(theirs), 'payroll — limited to chosen people')
+  assert.equal(closedDbHelp(theirs),
+    'payroll is limited to chosen people and you are not one of them. This step keeps it.')
+  assert.equal(heldHelp(['Jira']), 'Jira is limited to chosen people and you are not one of them. This step keeps it.')
+  assert.equal(heldHelp(['Jira', 'Docs']), 'Jira, Docs are limited to chosen people and you are not one of them. This step keeps them.')
+})
+
+test('a step that names a connection its editor may not use is known by it', () => {
+  const mine = { id: 2, name: 'Docs', integration: 'mcp', public_config: {}, can_use: true }
+  const src = { id: 3, name: 'Jira', integration: 'mcp', public_config: {}, can_use: false }
+  const db = { id: 4, name: 'payroll', integration: 'database', public_config: {}, can_use: false }
+  const all = [mine, src, db]
+  assert.deepEqual(closedOf(all, { sources_selected: '[2, 3]' }), [src])
+  assert.deepEqual(closedOf(all, { sources_selected: '["3"]', connection: '4' }), [src, db])
+  assert.deepEqual(closedOf(all, { connection: '2', sources_selected: '[2]' }), [])
+  assert.deepEqual(closedOf(all, { sources_selected: 'not json' }), [])
+  assert.deepEqual(closedOf(all, undefined), [])
+  assert.equal(heldStepHelp(['Jira']), "Jira is limited to chosen people and you are not one of them. You can't change this step.")
+  assert.equal(heldStepHelp(['Jira', 'payroll']), "Jira, payroll are limited to chosen people and you are not one of them. You can't change this step.")
+})
+
+test('a copy of a step leaves behind the connections its maker may not use', () => {
+  const all = [
+    { id: 2, name: 'Docs', integration: 'mcp', public_config: {}, can_use: true },
+    { id: 3, name: 'Jira', integration: 'mcp', public_config: {}, can_use: false },
+    { id: 4, name: 'payroll', integration: 'database', public_config: {}, can_use: false },
+  ]
+  const ask = { model: 'm', use_project_sources: 'true', sources_selected: '[2,3]' }
+  assert.deepEqual(withoutClosed(all, ask), { model: 'm', use_project_sources: 'true', sources_selected: '[2]' })
+  assert.deepEqual(ask.sources_selected, '[2,3]', 'the original is untouched')
+  assert.deepEqual(withoutClosed(all, { connection: '4', query: 'select 1' }), { connection: '', query: 'select 1' })
+  const open = { connection: '2', sources_selected: '[2]' }
+  assert.deepEqual(withoutClosed(all, open), open)
+  assert.deepEqual(closedOf(all, withoutClosed(all, { connection: '4', sources_selected: '[3]' })), [])
 })

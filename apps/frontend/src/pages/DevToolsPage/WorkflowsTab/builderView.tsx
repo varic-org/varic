@@ -146,7 +146,8 @@ function renderBuilder({
       }}>
       <Flex direction="column" flex="1" minW="0">
         {/* topbar */}
-        <Flex align="center" gap="10px" px="20px" py="10px" bg="bg.surface" borderBottom="1px solid" borderColor="border.default" flexShrink={0}>
+        {/* Wraps rather than running under the step inspector on narrow windows. */}
+        <Flex align="center" gap="10px" rowGap="8px" flexWrap="wrap" px="20px" py="10px" bg="bg.surface" borderBottom="1px solid" borderColor="border.default" flexShrink={0}>
           <Button variant="plain" fontSize="13px" px="0" h="auto" color="accent.solid" onClick={onExit}>← Workflows</Button>
           <Input value={name} onChange={e => setName(e.target.value)} aria-label="Workflow name" w="200px" fontWeight={700} fontSize="14px" />
           <Select value={tmpl} onChange={e => loadTemplate(e.target.value)} aria-label="Template" w="200px" fontSize="12.5px" fontWeight={600}>
@@ -163,8 +164,8 @@ function renderBuilder({
                 onClick={() => setBuilderView(v)}>{v === 'build' ? 'Build' : 'Runs'}</Button>
             ))}
           </Flex>
-          <Flex ml="auto" gap="8px" align="center">
-            {notice && <Text fontSize="12px" color={notice.startsWith('Could') ? 'danger.solid' : 'success.solid'}>{notice}</Text>}
+          <Flex ml="auto" gap="8px" rowGap="6px" align="center" flexWrap="wrap" justify="flex-end" minW="0">
+            {notice && <Text fontSize="12px" minW="0" maxW="460px" textAlign="right" color={notice.startsWith('Could') ? 'danger.solid' : 'success.solid'}>{notice}</Text>}
             {problemCount > 0 && (
               <Text fontSize="11px" fontWeight={700} color="warn"
                 title={Object.entries(problems).map(([id, xs]) => `${id}: ${xs.join(' ')}`).join('\n')}>

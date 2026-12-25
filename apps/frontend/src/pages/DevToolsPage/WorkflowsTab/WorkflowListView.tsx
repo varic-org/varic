@@ -16,6 +16,7 @@ import { useCanvasPalette, MONO } from './workflowCanvas'
 import { relTime, durationOf, triggerChip, statusLabel, isLiveStatus } from './workflowFormat'
 import { declaredInputs } from './workflowRunInputs'
 import { RefreshButton, RunInputsPopover, RunConfirmPopover } from './WorkflowRunPopovers'
+import { HIDDEN, hiddenSentence, isHidden } from '../../../utils/connectionAccess'
 
 // LAST RUN carries five things (dot, status, #id + age, ✓/✗ counts, the history
 // affordance) and needs ~300px to seat them; at 250 it was ~55px short, which is how
@@ -83,8 +84,9 @@ export function RecentRunsDrawer({ projectId, def, nonce, running, onOpen, onDef
               <Text fontSize="12px" fontWeight={700} style={{ color: pal.runStatusColor[r.status] ?? pal.muted }}>{statusLabel(r.status)}</Text>
               {durationOf(r.started_at, r.completed_at) && <Text fontSize="11px" color="fg.muted">· {durationOf(r.started_at, r.completed_at)}</Text>}
             </Flex>
-            <Text fontSize="11.5px" color="fg.muted" fontFamily={MONO} flex="1" minW="0" overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap" title={r.reason || r.error || undefined}>
-              {r.reason ? r.reason.slice(0, 70) : r.error ? r.error.slice(0, 70) : ''}
+            <Text fontSize="11.5px" color="fg.muted" fontFamily={MONO} flex="1" minW="0" overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap" title={isHidden(r) ? hiddenSentence(r.hidden_by!, 'banner') : r.reason || r.error || undefined}
+              aria-label={isHidden(r) ? hiddenSentence(r.hidden_by!, 'banner') : undefined}>
+              {isHidden(r) ? HIDDEN.reason : r.reason ? r.reason.slice(0, 70) : r.error ? r.error.slice(0, 70) : ''}
             </Text>
             <Text fontSize="11.5px" color="fg.muted" flexShrink={0}>{relTime(r.completed_at ?? r.started_at)}</Text>
             <Box as="span" fontSize="11.5px" fontWeight={700} color="accent.solid" flexShrink={0}>open ↗</Box>
@@ -273,7 +275,9 @@ export function WorkflowListRow({ def, projectId, first, connRepo, onOpen, onSet
                   {open ? '⌄ history' : '› history'}
                 </Text>
               </Flex>
-              {lr.reason ? (
+              {isHidden(lr) ? (
+                <Text fontSize="11.5px" color="fg.muted" mt="3px" title={hiddenSentence(lr.hidden_by!, 'banner')}>{HIDDEN.reason}</Text>
+              ) : lr.reason ? (
                 <Text fontSize="11.5px" color="fg.muted" mt="3px" overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap" title={lr.reason}>{lr.reason}</Text>
               ) : null}
             </>

@@ -42,7 +42,7 @@ test('a run the server says is stopping shows Stopping… in every view, after a
 const turn = (more = {}) => ({ id: 7, session: 1, status: 'running', source: 'ui', origin: '', error: '', prompt: 'go', final_text: '',
   usage: {}, settings: {}, started_at: null, ended_at: null, ...more })
 const agent = { id: 3, name: 'Fixer', provider: 'anthropic', model: 'm', tools: ['read'] }
-const steps = { useTurnSteps: () => ({ turn: null, steps: [], live: '', error: '' }) }
+const steps = { useTurnSteps: () => ({ turn: null, steps: [], live: '', error: '', hiddenBy: [] }) }
 const polling = async () => await load(`${DIR}turnPolling.ts`)
 const stop = tree => all(tree, 'StopButton')[0]
 

@@ -23,12 +23,17 @@ def _lost(turns, why: dict) -> str:
     return '' if found is None else agent_usage.build_outcome(found)
 
 
-def sessions(agent: Agent, q: str = '', viewer_id: int | None = None) -> list[dict]:
-    turns = (
+def sessions(agent: Agent, q: str = '', viewer_id: int | None = None, *, actor) -> list[dict]:
+    """Its chats as `actor` may see them: a turn that used a connection they may not use is
+    neither searched nor shown past its prompt (`agents_seen`)."""
+    from .agents_seen import hidden
+
+    turns = list(
         agent.turns.select_related('sent_by')
         .order_by('id')
         .annotate(tools=Count('steps', filter=Q(steps__kind='tool_call')))
     )
+    closed = hidden(actor, turns)
     chats: dict = {}
     for t in turns:
         chats.setdefault(t.session, []).append(t)
@@ -39,7 +44,7 @@ def sessions(agent: Agent, q: str = '', viewer_id: int | None = None) -> list[di
         shown, match = title or agents_slack_read.title(first), ''
         if needle:
             # As the list shows it first; else the one line that has the word, wherever it is.
-            texts = (text for t in ts for text in (t.prompt, t.final_text))
+            texts = (x for t in ts for x in (t.prompt, '' if t.id in closed else t.final_text))
             lines = (line.strip() for text in texts for line in text.split('\n'))
             match = next((x for x in chain([shown], lines) if needle in x.lower()), '')
             if not match:
@@ -48,7 +53,9 @@ def sessions(agent: Agent, q: str = '', viewer_id: int | None = None) -> list[di
                     'source': first.source, 'origin': first.origin, 'by': _by(first, viewer_id),
                     'trigger_id': first.trigger_id, 'status': last.status,
                     'waiting': last.waiting, 'build_failed': _lost(ts, lost),
-                    'steps': last.tools, 'answer': last.final_text, 'error': last.error,
+                    'steps': last.tools, 'hidden_by': closed.get(last.id, []),
+                    'answer': '' if last.id in closed else last.final_text,
+                    'error': None if last.id in closed else last.error,
                     'started_at': _iso(first.started_at),
                     'last_at': _iso(last.ended_at or last.started_at), 'match': match})  # fmt: skip
     return sorted(out, key=lambda c: c['last_at'], reverse=True)

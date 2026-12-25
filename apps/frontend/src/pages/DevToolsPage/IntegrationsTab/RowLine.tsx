@@ -12,8 +12,10 @@
 // slot for one.
 import { useId } from 'react'
 import type { ReactNode } from 'react'
-import { Box, Flex, Text, VendorMark } from '@varic/ui'
+import { Badge, Box, Flex, Text, VendorMark } from '@varic/ui'
+import { Users } from '@varic/ui/icons'
 import type { VendorMarkTone } from '@varic/ui'
+import type { Who } from './access'
 
 
 export interface RowLineProps {
@@ -23,6 +25,11 @@ export interface RowLineProps {
   title: string
   /** Rendered after the title in muted weight — `prod-db · Postgres`. */
   type?: string
+  /** Who may use it, as a pill on the title line (absent = say nothing). Never in the
+   *  sentence slot: the row still has exactly one sentence. */
+  who?: Who | null
+  /** No hover fill: a row with nothing to act on. */
+  quiet?: boolean
   sentence: string
   /** A semantic token. Handed in rather than derived, so the sentence and its colour come
    *  from ONE decision (`rowVerdict`) — they were computed apart and a turned-off row could
@@ -48,22 +55,35 @@ export interface RowLineProps {
 }
 
 export function RowLine({
-  markId, tone, title, type, sentence, sentenceColor, dimmed, focused, live, actions, children,
+  markId, tone, title, type, who, quiet, sentence, sentenceColor, dimmed, focused, live, actions, children,
 }: RowLineProps) {
   const sentenceId = useId()
+  const name = (
+    <Text textStyle="h4" color="fg.default" truncate flex={who ? '0 1 auto' : undefined} minW={who ? '0' : undefined}>
+      {title}
+      {type ? <Text as="span" fontWeight="400" color="fg.muted"> · {type}</Text> : null}
+    </Text>
+  )
   // A group named by its credential and described by its sentence, so its buttons (Turn on,
   // Fix, the kebab) are heard as this row's, not as one of several alike.
   return (
     <Box role="group" aria-label={title} aria-describedby={sentenceId}
-      px="16px" py="12px" bg={focused ? 'bg.hover' : undefined} _hover={{ bg: 'bg.hover' }}
+      px="16px" py="12px" bg={focused ? 'bg.hover' : undefined} _hover={quiet ? undefined : { bg: 'bg.hover' }}
       opacity={dimmed ? 0.55 : undefined}>
       <Flex align="center" gap="12px" minH="32px">
         <VendorMark id={markId} tone={tone} />
         <Box flex="1" minW="0">
-          <Text textStyle="h4" color="fg.default" truncate>
-            {title}
-            {type ? <Text as="span" fontWeight="400" color="fg.muted"> · {type}</Text> : null}
-          </Text>
+          {who ? (
+            <Flex align="center" gap="8px" minW="0">
+              {name}
+              {/* Limited reads in the accent, open to everyone in neutral: the two never look alike. */}
+              <Badge tone={who.limited ? 'accent' : 'neutral'} variant="subtle" size="sm" shape="pill"
+                flexShrink={0} display="inline-flex" alignItems="center" gap="4px">
+                <Users size={12} aria-hidden="true" />
+                {who.label}
+              </Badge>
+            </Flex>
+          ) : name}
           <Text id={sentenceId} textStyle="caption" color={sentenceColor} mt="2px" truncate
             role={live ? 'status' : undefined} aria-live={live ? 'polite' : undefined}>
             {sentence}

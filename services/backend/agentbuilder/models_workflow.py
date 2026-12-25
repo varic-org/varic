@@ -86,6 +86,11 @@ class WorkflowRun(TimestampedModel):
     NON_TERMINAL_STATUSES = (Status.RUNNING, Status.AWAITING_APPROVAL)
 
     owner = models.ForeignKey('auth.User', on_delete=models.CASCADE, related_name='workflow_runs')
+    #: The person who started it by hand; NULL when nobody did (a schedule, a webhook). A
+    #: restricted connection serves the run only as this person (`connection_scope.usable`).
+    started_by = models.ForeignKey(
+        'auth.User', null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
+    )
     project = models.ForeignKey(
         'devtools.Project', on_delete=models.CASCADE, related_name='workflow_runs'
     )

@@ -5,6 +5,7 @@ import type { WorkflowDef, WorkflowRunRow } from '../../../services/workflowServ
 import { useCanvasPalette, MONO } from './workflowCanvas'
 import { relTime, durationOf, statusLabel, isLiveStatus } from './workflowFormat'
 import { RefreshButton } from './WorkflowRunPopovers'
+import { HIDDEN, hiddenSentence, isHidden } from '../../../utils/connectionAccess'
 
 // =============================================================================
 //  Tab router: list ⇄ builder
@@ -66,8 +67,9 @@ function WorkflowRunsView({ projectId, defId, activeRunId, onOpenRun, onDefsRefr
                 <Box w="9px" h="9px" borderRadius="50%" style={{ background: pal.runStatusColor[r.status] ?? pal.muted }} />
                 <Text fontSize="13px" fontWeight={700} style={{ color: pal.runStatusColor[r.status] ?? pal.muted }}>{statusLabel(r.status)}</Text>
               </Flex>
-              <Text fontSize="12px" color="fg.muted" flex="1" minW="0" fontFamily={MONO} overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap" title={r.reason || r.error || undefined}>
-                {r.reason ? r.reason.slice(0, 80) : r.error ? r.error.slice(0, 80) : ''}
+              <Text fontSize="12px" color="fg.muted" flex="1" minW="0" fontFamily={MONO} overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap" title={isHidden(r) ? hiddenSentence(r.hidden_by!, 'banner') : r.reason || r.error || undefined}
+                aria-label={isHidden(r) ? hiddenSentence(r.hidden_by!, 'banner') : undefined}>
+                {isHidden(r) ? HIDDEN.reason : r.reason ? r.reason.slice(0, 80) : r.error ? r.error.slice(0, 80) : ''}
               </Text>
               <Text fontSize="12px" color="fg.muted" flexShrink={0}>{durationOf(r.started_at, r.completed_at)}</Text>
               <Text fontSize="12px" color="fg.muted" flexShrink={0}>{relTime(r.completed_at ?? r.started_at)}</Text>

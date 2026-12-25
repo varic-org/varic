@@ -18,6 +18,7 @@ import { Box, Flex, MultiSelect, Radio, Skeleton, Text } from '@varic/ui'
 import type { Connection as Conn } from '../../../services/connectionService'
 import type { CanvasPalette } from './workflowCanvas'
 import { help, noteBox, sec, sectionHead } from './inspectorMeta'
+import { heldHelp } from './limited'
 import { countMeta, sourceRows } from './sourcesMode'
 import type { ConnectionsStatus, SourceRow, SourcesMode } from './sourcesMode'
 
@@ -50,6 +51,9 @@ function SourcePicker({ pal, mode, ids, connections, status, onMode, onIds }: {
   // branches (no rows, failed, loading) where a reader most needs it.
   const empty = mode === 'selected' && ids.length === 0
   const hintId = useId()
+  const heldId = useId()
+  // A ticked source this person may not use holds the step as it is: no mode drops it.
+  const held = mode === 'selected' ? rows.filter(r => r.closed).map(r => r.name) : []
 
   // The ids are numbers on the node and strings in the control — converted at this one
   // seam, so nothing downstream has to know the control's shape.
@@ -61,7 +65,9 @@ function SourcePicker({ pal, mode, ids, connections, status, onMode, onIds }: {
         {r.line2}
       </Text>
     ),
-    dimmed: r.off,
+    dimmed: r.off || r.closed,
+    disabled: r.closed,
+    locked: r.closed,
   }))
 
   const list = (
@@ -102,9 +108,10 @@ function SourcePicker({ pal, mode, ids, connections, status, onMode, onIds }: {
   return (
     <Box {...sec(pal)}>
       {sectionHead(pal, 'Sources', meta && <Box as="span" fontSize="11px" color={pal.muted2} aria-live="polite">{meta}</Box>)}
-      <Flex direction="column" gap="8px" role="radiogroup" aria-label="Sources this step may ask">
+      <Flex direction="column" gap="8px" role="radiogroup" aria-label="Sources this step may ask"
+        aria-describedby={held.length > 0 ? heldId : undefined}>
         {MODES.map(([m, title, desc]) => (
-          <Radio key={m} name="agent-sources-mode" value={m} checked={mode === m} onChange={() => onMode(m)}
+          <Radio key={m} name="agent-sources-mode" value={m} checked={mode === m} disabled={held.length > 0 && m !== mode} onChange={() => onMode(m)}
             label={
               <Box>
                 <Text fontSize="13px" color={pal.text}>{title}</Text>
@@ -114,6 +121,7 @@ function SourcePicker({ pal, mode, ids, connections, status, onMode, onIds }: {
         ))}
       </Flex>
       {mode !== 'off' && body}
+      {held.length > 0 && <Box id={heldId}>{help(pal, heldHelp(held))}</Box>}
       {empty && (
         <Text id={hintId} fontSize="11.5px" color={pal.dangerText} mt="4px" pl={INDENT}>
           Tick at least one source, or choose Use every source.

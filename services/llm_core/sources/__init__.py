@@ -155,7 +155,15 @@ def build(
         vet = getattr(launch, 'vet', None)
         engine = getattr(getattr(launch, 'hosted', None), 'name', '')
         servers.append(
-            Server(source['name'], session, result, description=description, vet=vet, engine=engine)
+            Server(
+                source['name'],
+                session,
+                result,
+                description=description,
+                vet=vet,
+                engine=engine,
+                id=source.get('id'),
+            )  # fmt: skip
         )
     runtime = SourcesRuntime(
         servers,

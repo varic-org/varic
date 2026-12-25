@@ -35,6 +35,7 @@ from agentbuilder.api_workflow_connections import (
 from agentbuilder.api_workflow_schemas import ConnectionIn, SetEnabledIn
 from credentials_core import GITHUB, resolve
 
+from ..connection_scope import SYSTEM
 from ..credresolve import DjangoCredentialStore
 from .test_credwrite import _Base
 
@@ -165,7 +166,7 @@ class NoDirectLookupSpendsATurnedOffRow(_Enabled):
         from integrations.database.errors import DatabaseError
 
         db = self._conn(integration='database', name='prod-db', secrets={'password': 'x'})
-        resolve_conn = _connection_resolver(self.project)
+        resolve_conn = _connection_resolver(self.project, SYSTEM)
         self.assertIsNotNone(resolve_conn(db.pk))
         self._toggle(db, False)
         with self.assertRaises(DatabaseError) as caught:
@@ -179,7 +180,7 @@ class NoDirectLookupSpendsATurnedOffRow(_Enabled):
 
         gh = self._conn(secrets={'token': 'ghp_own'})
         with self.assertRaises(DatabaseError) as caught:
-            _connection_resolver(self.project)(gh.pk)
+            _connection_resolver(self.project, SYSTEM)(gh.pk)
         self.assertEqual(str(caught.exception), db_nodes.NOT_A_DATABASE)
 
     def test_a_query_node_naming_a_mysql_row_reaches_the_mysql_engine(self):
@@ -198,7 +199,7 @@ class NoDirectLookupSpendsATurnedOffRow(_Enabled):
         )
         driver = _fakes.FakeMySQL(_fakes.Conn(_fakes.Cursor()))
         with patch.object(mysql, '_driver', lambda: driver), _fakes.resolving():
-            rows = _connection_resolver(self.project)(db.pk).run_sql('select 1')
+            rows = _connection_resolver(self.project, SYSTEM)(db.pk).run_sql('select 1')
         self.assertEqual(rows, _fakes.ROWS)
         kw = driver.connect_kwargs
         # A server dials the address it judged (R824), not the name.
@@ -217,7 +218,7 @@ class NoDirectLookupSpendsATurnedOffRow(_Enabled):
             public={'engine': 'oracle', 'host': 'db.example'},
         )
         with self.assertRaises(DatabaseError) as caught:
-            _connection_resolver(self.project)(db.pk).run_sql('select 1')
+            _connection_resolver(self.project, SYSTEM)(db.pk).run_sql('select 1')
         self.assertEqual(
             str(caught.exception), "engine 'oracle' is not supported yet (MySQL / Postgres only)"
         )

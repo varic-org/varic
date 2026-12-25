@@ -55,10 +55,10 @@ def _back(conn_id=None, code='', desktop=False):
 
 def _initiator(request, data, conn):
     """The person who pressed Connect, if this request may finish for them and they may still
-    change the row (`manageable_q`, as `_owned_connection`); else None."""
+    change the row (`changeable`, as `_owned_connection`); else None."""
     from django.contrib.auth import get_user_model
 
-    from devtools.connection_scope import manageable_q
+    from devtools.connection_scope import changeable
 
     if on_this_computer():
         user = get_user_model().objects.filter(id=data.get('user_id')).first()
@@ -66,7 +66,7 @@ def _initiator(request, data, conn):
         user = request.user
     else:
         return None
-    if user is None or not Connection.objects.filter(manageable_q(user), id=conn.id).exists():
+    if user is None or not changeable(user).filter(id=conn.id).exists():
         return None
     return user
 

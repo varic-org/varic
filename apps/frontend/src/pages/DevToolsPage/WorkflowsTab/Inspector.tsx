@@ -25,6 +25,7 @@ import { useCodeHost } from '../../../hooks/useCodeHost'
 import { applyStep } from './inspectorApply'
 import type { Flags } from './inspectorApply'
 import type { ConnectionsStatus } from './sourcesMode'
+import { closedOf, closedPick, heldStepHelp, pickableDatabases } from './limited'
 import { triggerForm } from './formsTrigger'
 import { agentForm, llmForm } from './formsAgent'
 import { createIssueForm } from './formsCoding'
@@ -95,7 +96,12 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
   const isCreateIssue = step.type === 'create_issue'
   const isTransform = step.type === 'transform'
   const isCondition = step.type === 'condition'
-  const dbConns = connections.filter(c => c.integration === 'database')
+  const dbConns = pickableDatabases(connections)
+  // The database this step already points at, when its editor may not use it: kept, named.
+  const closedDb = closedPick(connections, connId)
+  // A step that names a connection its editor may not use is shown, and not theirs to change.
+  const held = closedOf(connections, step.cfg).map(c => c.name)
+  const locked = held.length > 0
   const ghConns = connections.filter(c => c.integration === 'github')
   const [actIntg, actCap] = parseActionMeta(step)
   const isGithubComment = isAction && actIntg === 'github' && actCap === 'post_comment'
@@ -150,7 +156,7 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
     ...f, step, pal, note, help, sec, flabel, lref, dirtify, skills, repeatTargets, feeders,
     tools, refs, models, connectedProviders, projectId, connect, isLocal, onManageSkills, onApply,
     connections, connectionsStatus, projectRepo,
-    dbConns, ghConns, actIntg, actCap, isGithubComment, isGithubRead, readIsDiff,
+    dbConns, closedDb, ghConns, actIntg, actCap, isGithubComment, isGithubRead, readIsDiff,
     ghRepos: gh.host?.connected && gh.host.enabled !== false ? gh.host.repos : [],
     ghLoading: gh.loading,
     runsWithoutForm, agentRunnableRuntimes, addOption, removeOption, startEdit,
@@ -181,7 +187,10 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
             ))}
           </Box>
         ) : null}
-        <Box>
+        {held.length > 0 && <Box mx="18px" mt="16px">{note(heldStepHelp(held))}</Box>}
+        {/* `disabled` through a spread: Box's props are typed as a div's, but the DOM
+            attribute is what does the disabling and Chakra forwards it untouched. */}
+        <Box as="fieldset" {...({ disabled: locked || undefined } as object)} border="none" p="0" m="0" minW="0">
           {isTrigger ? (
             triggerForm(c)
           ) : isAgent ? (
@@ -213,7 +222,7 @@ function Inspector({ step, problems, skills, connections, connectionsStatus, pro
         {/* Apply sticks to the panel's bottom edge (builderView's 328px box is the scroll
             container) until the form ends, then settles in flow with Delete beneath it. */}
         <Box position="sticky" bottom="0" zIndex={1} px="18px" py="12px" bg={pal.surface} borderTop={`1px solid ${pal.border}`}>
-          <Button variant="solid" w="100%" py="9px" h="auto" fontSize="13px" disabled={!dirty || sourcesInvalid} onClick={apply}>{dirty ? 'Apply changes' : 'Applied'}</Button>
+          <Button variant="solid" w="100%" py="9px" h="auto" fontSize="13px" disabled={!dirty || sourcesInvalid || locked} onClick={apply}>{dirty ? 'Apply changes' : 'Applied'}</Button>
         </Box>
         <Box px="18px" py="16px">
           <Button variant="outline" w="100%" py="9px" h="auto" fontSize="13px" color={pal.dangerText} borderColor={pal.dangerBorder} onClick={() => onDelete(step.id)}>Delete this step</Button>

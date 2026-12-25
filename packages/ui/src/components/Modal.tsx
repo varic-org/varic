@@ -15,6 +15,8 @@ export interface ModalProps {
   closeOnOverlayClick?: boolean
   closeOnEsc?: boolean
   initialFocusEl?: () => HTMLElement | null
+  /** Where focus lands on close, when what opened the dialog is gone by then (a menu item). */
+  finalFocusEl?: () => HTMLElement | null
   'aria-label'?: string
   children: ReactNode
 }
@@ -54,6 +56,7 @@ export function Modal({
   closeOnOverlayClick = true,
   closeOnEsc = true,
   initialFocusEl,
+  finalFocusEl,
   children,
   ...rest
 }: ModalProps) {
@@ -66,6 +69,7 @@ export function Modal({
       closeOnInteractOutside={closeOnOverlayClick}
       closeOnEscape={closeOnEsc}
       initialFocusEl={initialFocusEl}
+      finalFocusEl={finalFocusEl}
       aria-label={rest['aria-label']}
     >
       <Portal>

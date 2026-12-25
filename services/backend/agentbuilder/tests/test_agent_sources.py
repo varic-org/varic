@@ -25,6 +25,7 @@ from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 
 from credentials_core.sources import SOURCES_SELECTED
+from devtools.connection_scope import SYSTEM
 from devtools.factories import public_dns
 
 from .. import tool_catalog
@@ -98,13 +99,13 @@ class WhatCountsAsASourceTests(TestCase):
         them through and the shared resolver does the rest."""
         keep = self._conn(name='sentry')
         self._conn(name='logs', enabled=False)
-        sources, not_reached = project_sources(self.project, selected={str(keep.id)})
+        sources, not_reached = project_sources(self.project, selected={str(keep.id)}, actor=SYSTEM)
         self.assertEqual([s['name'] for s in sources], ['sentry'])
         self.assertEqual(not_reached, [])
 
     def test_a_connection_with_an_address_is_a_source(self):
         self._conn()
-        sources, not_reached = project_sources(self.project)
+        sources, not_reached = project_sources(self.project, actor=SYSTEM)
         self.assertEqual([s['name'] for s in sources], ['logs'])
         self.assertEqual(sources[0]['url'], 'https://logs.example/mcp')
         self.assertEqual(sources[0]['auth'], {'mode': 'headers', 'headers': {}})
@@ -116,11 +117,11 @@ class WhatCountsAsASourceTests(TestCase):
         permanent apologies on every diagnosis."""
         self._conn(integration='slack', name='acme workspace', public_config={'team_id': 'T1'})
         self._conn(integration='github', name='GitHub', public_config={})
-        self.assertEqual(project_sources(self.project), ([], []))
+        self.assertEqual(project_sources(self.project, actor=SYSTEM), ([], []))
 
     def test_a_turned_off_source_is_named_with_its_reason(self):
         self._conn(enabled=False)
-        sources, not_reached = project_sources(self.project)
+        sources, not_reached = project_sources(self.project, actor=SYSTEM)
         self.assertEqual(sources, [])
         self.assertEqual(not_reached, [{'name': 'logs', 'reason': 'turned off in Integrations'}])
 
@@ -134,7 +135,7 @@ class WhatCountsAsASourceTests(TestCase):
                 'grant_expired': True,
             }
         )
-        sources, not_reached = project_sources(self.project)
+        sources, not_reached = project_sources(self.project, actor=SYSTEM)
         self.assertEqual(sources, [])
         self.assertEqual(not_reached[0]['name'], 'logs')
         self.assertIn('expired', not_reached[0]['reason'])
@@ -142,7 +143,7 @@ class WhatCountsAsASourceTests(TestCase):
     def test_a_transport_the_client_cannot_speak_is_named_rather_than_dropped(self):
         """stdio stays out of scope, stated rather than discovered."""
         self._conn(name='mongo', public_config={'transport': 'stdio', 'url': 'mongodb-mcp'})
-        sources, not_reached = project_sources(self.project)
+        sources, not_reached = project_sources(self.project, actor=SYSTEM)
         self.assertEqual(sources, [])
         self.assertIn('stdio', not_reached[0]['reason'])
 
@@ -151,8 +152,8 @@ class WhatCountsAsASourceTests(TestCase):
         runs of the same graph."""
         for name in ('c', 'a', 'b'):
             self._conn(name=name)
-        first = [s['name'] for s in project_sources(self.project)[0]]
-        self.assertEqual(first, [s['name'] for s in project_sources(self.project)[0]])
+        first = [s['name'] for s in project_sources(self.project, actor=SYSTEM)[0]]
+        self.assertEqual(first, [s['name'] for s in project_sources(self.project, actor=SYSTEM)[0]])
         self.assertEqual(first, ['c', 'a', 'b'])  # creation order, not alphabetical
 
 
@@ -184,7 +185,7 @@ class TheHeaderMapIsForwardedWholeTests(TestCase):
         return c
 
     def _auth(self):
-        sources, not_reached = project_sources(self.project)
+        sources, not_reached = project_sources(self.project, actor=SYSTEM)
         self.assertEqual(not_reached, [])
         return sources[0]['auth']
 

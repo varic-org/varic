@@ -9,6 +9,8 @@ import {
   imagesRefusedNote, partitionByPolicy, toOutgoing,
 } from './attachments'
 import { randomUUID } from '../../../utils/clientId'
+import { closedRefusal, refusedLine } from './chatSources'
+import type { ChatSource } from './chatSources'
 import { releasesQueued, sendVerdict } from './queuedSend'
 import type { QueuedSend } from './queuedSend'
 import { mintClientKey, mintProvisionalKey } from './modes'
@@ -104,6 +106,9 @@ interface SendPipelineArgs {
   /** The conversation's source narrowing, or undefined while nobody has narrowed it —
       which is what makes "every source, including tomorrow's" the default on the wire. */
   sources: string[] | undefined
+  /** The picker's rows, and a read of them again: what a refused send is checked against. */
+  sourceRows: ChatSource[] | null
+  reloadSources: () => Promise<ChatSource[] | null>
   input: string
   setInput: ChatState['setInput']
   pendingAttachments: PendingAttachment[]
@@ -123,7 +128,7 @@ function useSendPipeline({
   scope, isLocal, readOnly, isRecording, isTranscribing,
   startChatStream, refreshConversations,
   conversationId, setConversationId, provisionalKeyRef, selectedModel, selectedEffort,
-  selectedThinking, catalog, chatDefaultModel, chatEffortRuntimes, sources, input, setInput, pendingAttachments,
+  selectedThinking, catalog, chatDefaultModel, chatEffortRuntimes, sources, sourceRows, reloadSources, input, setInput, pendingAttachments,
   setPendingAttachments, setAttachError, setConvStats, setStopReady, stopReadyRef,
   loading, messagesLoading, baseMessages, loadConversation, rePin,
 }: SendPipelineArgs) {
@@ -205,7 +210,14 @@ function useSendPipeline({
       retry,
       // Seed the buffer with the history currently on screen so a new turn never hides it.
       priorMessages: baseMessages,
-      onError: refreshConversations,
+      onError: (said) => {
+        refreshConversations()
+        // The send was refused for a connection that stopped being this person's to use: read
+        // the list again, so its tick drops, and say which one in the failed turn's card.
+        if (!sources?.length || !closedRefusal(said)) return
+        const before = sourceRows ?? []
+        return reloadSources().then(after => (after ? refusedLine(sources, before, after) : ''))
+      },
       onDone: (convId, compacted, context) => {
         if (context) setConvStats(s => ({ ...s, context }))
         stopReadyRef.current = false
@@ -227,7 +239,7 @@ function useSendPipeline({
       },
     })
   }, [conversationId, selectedModel, isLocal,
-      catalog, chatDefaultModel, chatEffortRuntimes, selectedEffort, selectedThinking, sources, startChatStream, baseMessages,
+      catalog, chatDefaultModel, chatEffortRuntimes, selectedEffort, selectedThinking, sources, sourceRows, reloadSources, startChatStream, baseMessages,
       refreshConversations, loadConversation, scope])
 
   const queuedSendRef = useRef<QueuedSend | null>(null)

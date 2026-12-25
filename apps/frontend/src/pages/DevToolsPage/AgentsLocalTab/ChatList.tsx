@@ -8,6 +8,7 @@ import { agentsLocalService as service } from '../../../services/agentsLocalServ
 import type { AgentSession, LocalAgent } from '../../../services/agentsLocalTypes'
 import type { AgentTrigger } from '../../../services/agentsTriggerTypes'
 import { extractError } from '../../../utils/apiError'
+import { HIDDEN, isHidden } from '../../../utils/connectionAccess'
 import { useTurnSettings } from './turnSettings'
 import { ChatMenu, DeleteConfirm, RenameField, useChatEdit } from './ChatActions'
 import { StatusDot } from './AgentRailRow'
@@ -39,6 +40,9 @@ function summary(c: AgentSession): { text: string; color?: string } {
   if (c.waiting) return { text: NEEDS_APPROVAL, color: 'fg.default' }
   if (c.status === 'running') return { text: 'Working', color: 'accent.solid' }
   if (c.status === 'queued') return { text: 'Queued, waiting to start', color: 'fg.default' }
+  if (isHidden(c) && c.status !== 'cancelled') {
+    return c.status === 'failed' ? { text: HIDDEN.chatFailed, color: 'danger.solid' } : { text: HIDDEN.chatDone(c.hidden_by!) }
+  }
   if (c.status === 'failed') return { text: `Failed · ${firstLine(c.error || 'the task stopped')} — open to retry`, color: 'danger.solid' }
   if (c.status === 'cancelled') return { text: 'Stopped' }
   if (lost(c)) return { text: c.build_failed!, color: 'danger.solid' }
@@ -116,7 +120,7 @@ export function ChatList({ agent, triggers, blocked, onOpen, onStarted, onCount 
         <StatusDot status={lost(c) ? 'failed' : c.status === 'done' || c.status === 'cancelled' ? undefined : c.status} done={c.status === 'done' && !lost(c)} waiting={c.waiting} />
         <Flex direction="column" minW="0">
           <Text fontSize="14px" fontWeight={500} truncate><Marked text={name} q={q} /></Text>
-          <Text fontSize="12.5px" truncate color={s.color ?? 'fg.muted'}><Marked text={q && c.match && c.match !== c.title ? c.match : s.text} q={q} /></Text>
+          <Text fontSize="12.5px" truncate color={s.color ?? 'fg.muted'}>{isHidden(c) ? s.text : <Marked text={q && c.match && c.match !== c.title ? c.match : s.text} q={q} />}</Text>
         </Flex>
         <Flex align="center" gap="12px" fontSize="12px" color="fg.muted">
           <SourceChip>{sourceLabel(c.source, c.origin, c.by)}</SourceChip>

@@ -23,6 +23,7 @@ from devtools import (
     box_code,
     local_box,
 )
+from devtools.connection_scope import SYSTEM
 from devtools.extension import agent as extension_agent
 from devtools.extension import asset_store
 from devtools.extension import pr as extension_pr
@@ -232,7 +233,7 @@ class AcceptTests(BuildCase):
         from devtools import agents_chats
 
         build, turn = self.started()
-        chat = agents_chats.sessions(turn.agent)[0]
+        chat = agents_chats.sessions(turn.agent, actor=SYSTEM)[0]
         self.assertEqual((chat['title'], chat['renamed']),
                          (f'Chrome extension build #{build.pk}', True))  # fmt: skip
 

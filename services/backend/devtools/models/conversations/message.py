@@ -42,6 +42,8 @@ class DevToolsMessage(models.Model):
     #: On a user message: the person pressed Stop on the reply to it, so no reply was
     #: written. Kept so a reopened chat still reads "Stopped" under the question.
     stopped = models.BooleanField(default=False)
+    #: On an assistant message: every connection id its answer read, for who may see it.
+    used_sources = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ['timestamp']

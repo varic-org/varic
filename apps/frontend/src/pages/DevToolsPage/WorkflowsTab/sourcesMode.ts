@@ -11,7 +11,9 @@
 import type { Connection as Conn } from '../../../services/connectionService'
 // The resolver's own predicate (credentials_core/sources.py), shared with the Sources group
 // in Integrations so the node's list and that group are one set — never a private copy.
+import { canUse, isLimited, usable } from '../../../utils/connectionAccess'
 import { isSource, sourceHost } from '../../../utils/isSource'
+import { CHOSEN_ONLY, CLOSED_LINE } from './limited'
 
 export type SourcesMode = 'off' | 'all' | 'selected'
 export type ConnectionsStatus = 'loading' | 'ready' | 'failed'
@@ -30,6 +32,9 @@ export interface SourceRow {
   off: boolean
   /** Ticked on the node, but no connection carries that id any more. */
   removed: boolean
+  /** Ticked on the node, and limited to people this editor is not one of: it stays ticked
+   *  and cannot be changed here. */
+  closed: boolean
 }
 
 const asList = (raw?: string): unknown[] | null => {
@@ -66,7 +71,7 @@ export function sourcesModeFrom(cfg?: Record<string, string>): { mode: SourcesMo
 export function countMeta(mode: SourcesMode, status: ConnectionsStatus, rows: SourceRow[], ids: number[]): string {
   if (status !== 'ready' || mode === 'off') return ''
   if (mode === 'all') {
-    const n = rows.filter(r => !r.removed).length
+    const n = rows.filter(r => !r.removed && !r.closed).length
     return n ? `${n} connected` : 'none connected'
   }
   return `${ids.length} of ${rows.length} ticked`
@@ -79,23 +84,31 @@ export function applySourcesMode(cfg: Record<string, string>, mode: SourcesMode,
   if (mode === 'selected') cfg[SOURCES_SELECTED] = JSON.stringify(ids)
 }
 
-/** The rows the list shows: source connections by name, then the ticked ids no
+/** The rows the list shows: the source connections this person may use, by name; then the
+ *  ticked ones limited to other people, kept and not changeable; then the ticked ids no
  *  connection carries any more — rendered ticked, so unticking is how they leave. */
 export function sourceRows(connections: Conn[], ticked: number[]): SourceRow[] {
-  const rows = connections.filter(isSource).map((c): SourceRow => {
+  const on = new Set(ticked)
+  const open = usable(connections).filter(isSource).map((c): SourceRow => {
     const host = sourceHost(c)
     const off = c.enabled === false
     const bad = c.state === 'invalid' ? "Rejected in Integrations — won't be reached"
       : c.state === 'expired' ? "Grant expired — won't be reached" : ''
+    const where = isLimited(c) ? [host, CHOSEN_ONLY].filter(Boolean).join(' · ') : host
     return {
-      id: c.id, name: c.name, host, off, removed: false,
-      line2: off ? "Turned off in Integrations — won't be reached" : bad || host,
+      id: c.id, name: c.name, host, off, removed: false, closed: false,
+      line2: off ? "Turned off in Integrations — won't be reached" : bad || where,
       tone: !off && bad ? 'warn' : 'muted',
     }
   }).sort((a, b) => a.name.localeCompare(b.name))
+  // A closed row has no address left, so it is found by its tick, not by `isSource`.
+  const closed = connections.filter(c => !canUse(c) && on.has(c.id)).map((c): SourceRow => ({
+    id: c.id, name: c.name, host: '', off: false, removed: false, closed: true, line2: CLOSED_LINE, tone: 'muted',
+  })).sort((a, b) => a.name.localeCompare(b.name))
+  const rows = [...open, ...closed]
   const known = new Set(rows.map(r => r.id))
   const removed = [...new Set(ticked)].filter(id => !known.has(id)).sort((a, b) => a - b).map((id): SourceRow => ({
-    id, name: `Source #${id}`, host: '', off: false, removed: true,
+    id, name: `Source #${id}`, host: '', off: false, removed: true, closed: false,
     line2: 'Removed from Integrations — untick to drop it', tone: 'warn',
   }))
   return [...rows, ...removed]

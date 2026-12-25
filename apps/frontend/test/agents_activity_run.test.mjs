@@ -69,7 +69,7 @@ test('Retry waits while it is asked: no second run from a second click', async (
 
 test('a running run’s detail has Stop, which stops that run', async () => {
   const { RunDetail } = await load(`${DIR}Activity/RunDetail.tsx`, {
-    '../useTurnSteps': { useTurnSteps: () => ({ turn: null, steps: [], live: '', error: '' }) },
+    '../useTurnSteps': { useTurnSteps: () => ({ turn: null, steps: [], live: '', error: '', hiddenBy: [] }) },
     '../turnPresentation': { elapsed: () => '', pairSteps: () => [] },
     '../turnPolling': await load(`${DIR}turnPolling.ts`),
     '../triggerPresentation': { stamp: () => '' },

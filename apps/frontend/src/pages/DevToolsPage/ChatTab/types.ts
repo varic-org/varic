@@ -63,7 +63,9 @@ export interface StartChatArgs {
                                  // buffer (which wins the display) doesn't hide an existing
                                  // conversation's history while/after streaming a new turn
   onDone?: (convId: string, compacted: boolean, context?: ChatContext) => void  // parent re-key done, ChatTab reconciles stats
-  onError?: () => void           // a failed first turn may still have made its conversation
+  /** A failed first turn may still have made its conversation. May answer, later, a truer
+   *  sentence for the failed turn's card than the one the server sent. */
+  onError?: (said: string) => void | Promise<string>
 }
 
 // ─── Mic props (state owned by DevToolsPage) ──────────────────────────────────
@@ -184,6 +186,9 @@ export interface Message {
   // NO header, nothing synthesized. On an 'error' message it
   // holds the failed turn's trace, rendered frozen-expanded above the card.
   trace?: TurnTraceData
+  /** A teammate reading a shared chat may not use these connections, which this answer used:
+   *  its body is blank and only a sentence stands in its place. */
+  hidden_by?: string[]
 }
 
 // ─── Per-turn trace model (chat trace redesign, 2026-08-15) ───────────────────

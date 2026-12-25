@@ -60,7 +60,7 @@ NO_DATABASES = 'You have no databases to query: a person ticks them on your page
 
 def run(turn, name, args) -> str:
     agent = turn.agent
-    rows = agents_sources.source_rows(agent.project, agent.workspace)
+    rows = agents_sources.source_rows(agent.project, agent.workspace, agents_sources.actor_of(turn))
     if name == chat_db.NAME:
         return _query(turn, agents_sources.databases(agent, rows), args)
     found = _named(agent, rows, str(args.get('source') or ''))
@@ -72,7 +72,7 @@ def run(turn, name, args) -> str:
     known = tools_of(turn.source_guard, call.source, write)
     if tool and known is not None and (refused := _refusal(name, call, known)):
         raise ValueError(refused)
-    _admit(turn, call)
+    _admit(turn, call, int(found['id']))
     try:
         answer, tools = _dial(agent, rows, found, name, call, write)
     except BaseException:
@@ -96,7 +96,8 @@ def _query(turn, dbs, args) -> str:
     call = Call(
         str(args.get('connection') or ''), chat_db.NAME, {'sql': str(args.get('sql') or '')}
     )
-    _admit(turn, call)
+    row = chat_db.match(dbs, call.source.strip())
+    _admit(turn, call, None if row is None else int(row['id']))
     queried = chat_db.Databases(dbs, private_ok=local_box.on_this_computer())
     try:
         text, _ = queried.run(args)
@@ -205,19 +206,25 @@ def _with_held(text, source, held, offered) -> str:
 # ── the slot ──────────────────────────────────────────────────────────────────
 
 
-def _admit(turn, call) -> None:
+def _admit(turn, call, used) -> None:
+    """Takes the slot, or raises the guard's refusal. Either way the connection it would dial
+    (`used`, its id) is stamped on the turn first: who may see what the turn returns."""
     now = timezone.now()
     with transaction.atomic():
         xact_lock(SOURCE_CALL_LOCK_KEY)
         # The row lock too: web calls (agents_web._count) write the same column under it alone.
-        row = AgentTurn.objects.select_for_update().only('source_guard').get(pk=turn.pk)
+        row = AgentTurn.objects.select_for_update().only('source_guard', 'used_sources').get(pk=turn.pk)  # fmt: skip
         state, refused = admit(row.source_guard, call, now)
         busy = AgentTurn.objects.filter(source_busy_at__gte=now - STALE)
         if not refused and not local_box.on_this_computer() and busy.exists():
             refused = SERVER_BUSY
-        if refused:
-            raise ValueError(refused)
-        AgentTurn.objects.filter(pk=turn.pk).update(source_busy_at=now, source_guard=state)
+        stamped = list(row.used_sources or [])
+        if used is not None and used not in stamped:
+            stamped.append(used)
+        taken = {} if refused else {'source_busy_at': now, 'source_guard': state}
+        AgentTurn.objects.filter(pk=turn.pk).update(used_sources=stamped, **taken)
+    if refused:
+        raise ValueError(refused)
 
 
 def _settle(turn, call, answer, write, tools) -> str:

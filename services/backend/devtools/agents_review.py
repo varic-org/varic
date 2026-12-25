@@ -70,8 +70,13 @@ def _review(agent, last: AgentTurn, span, turns: int) -> None:
     """Mark `last` as reviewed and review the newest `turns` of `span`, unless they saved."""
     calls = AgentStep.objects.filter(turn__in=span, kind='tool_call')
     names = list(calls.values_list('name', flat=True))
-    lines = [f'Message: {t.prompt}\n{_did(t)}You answered: {t.final_text}'
-             for t in span.order_by('-id')[:turns]][::-1]  # fmt: skip
+    from .agents_seen import for_model
+    from .connection_scope import through
+
+    shown = list(span.order_by('-id')[:turns])[::-1]
+    left = for_model(through(agent), shown)  # memory is read in every chat, by anyone
+    lines = [f'Message: {t.prompt}\n{"" if t.id in left else _did(t)}'
+             f'You answered: {left.get(t.id, t.final_text)}' for t in shown]  # fmt: skip
     AgentTurn.objects.filter(pk=last.pk).update(settings={**last.settings, 'reviewed': True})
     if any(n.split('__')[-1] in SAVING for n in names):
         return

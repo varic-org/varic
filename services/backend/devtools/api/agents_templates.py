@@ -1,6 +1,6 @@
-from .. import agents, agents_github, agents_templates
+from .. import agents_github, agents_templates
 from ..schemas import AgentFromTemplate
-from .agents import _ctx, call, place, router
+from .agents import _ctx, _out, call, place, router
 
 
 @router.get('/templates/')
@@ -27,4 +27,4 @@ def from_template(request, data: AgentFromTemplate):
     except agents_templates.Missing as exc:
         return 409, {'detail': str(exc), 'missing': exc.missing}
     triggers = [{**t.row, **({'url': t.url_once} if t.url_once else {})} for t in made.triggers]
-    return 201, {'agent': agents.agent_out(made.agent), 'triggers': triggers}
+    return 201, {'agent': _out(request, made.agent), 'triggers': triggers}

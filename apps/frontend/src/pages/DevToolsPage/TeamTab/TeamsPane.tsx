@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactNode } from 'react'
 import { Badge, Box, Button, Flex, Heading, Span, Text } from '@varic/ui'
 import { EmptyState } from '../../../design-system/components/EmptyState'
 import AddPeopleModal from './AddPeopleModal'
+import { Person } from './Person'
 import { CopyInviteLink } from './CopyInviteLink'
 import { devtoolsService } from '../../../services'
 import { extractError } from '../../../utils/apiError'
@@ -49,37 +50,6 @@ function formatWhen(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
-/** Identity column — shared by request rows and member rows so a person looks the
- *  same wherever they appear.
- *
- *  Collapses to ONE line when `name` and `email` are the same address. Since signup
- *  sets the username to the email, the two slots would otherwise print the identical
- *  string in two type sizes, which reads as a rendering bug. Compared
- *  case-insensitively because older accounts carry a derived username that may differ
- *  from the address only in case. */
-function Person({ name, email }: { name: string; email?: string }) {
-  const primary = name || email || '—'
-  const secondary = email && email.toLowerCase() !== primary.toLowerCase() ? email : null
-  return (
-    <Box minW="0">
-      <Text textStyle="bodySmall" overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap">
-        {primary}
-      </Text>
-      {secondary && (
-        <Text
-          textStyle="caption"
-          color="fg.muted"
-          overflow="hidden"
-          textOverflow="ellipsis"
-          whiteSpace="nowrap"
-        >
-          {secondary}
-        </Text>
-      )}
-    </Box>
-  )
 }
 
 function ListRow({ children, below }: { children: ReactNode; below?: ReactNode }) {

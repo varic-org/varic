@@ -34,21 +34,21 @@ SHAPES = {'name': str, 'summary': str, 'instructions': str, 'tools': list, 'netw
           'rules': list, 'unblock': list, 'repos': list, 'sources': dict, 'triggers': list}  # fmt: skip
 
 
-def _live(project, agent, model: str, form: dict) -> Live:
+def _live(project, agent, model: str, form: dict, actor) -> Live:
     ctx = (
         execution.of_project(project)
         if project is not None
         else execution.of_workspace(agent.workspace, agent.box)
     )
-    return live(ctx, form, model)
+    return live(ctx, form, model, actor)
 
 
-def turn(agent, project, model: str, messages: list[dict], form: dict) -> dict:
+def turn(agent, project, model: str, messages: list[dict], form: dict, *, actor) -> dict:
     """The assistant's next message for the conversation `messages` about `agent`, to run on
     `project` (or on none): its prose, any questions, any draft, and what is missing."""
     model = model or utility_llm.model_at(project, 'mid', '', agent.workspace)
     ask = utility_llm.asker(project, model, SURFACE, agent.workspace)
-    lv = _live(project, agent, model, form)
+    lv = _live(project, agent, model, form, actor)
     theirs = [m['text'] for m in messages if m['role'] == 'user']
     said = [p for text in theirs for p in picks(text).values()]
     lv.said = '\n'.join(theirs)
@@ -59,10 +59,10 @@ def turn(agent, project, model: str, messages: list[dict], form: dict) -> dict:
     }
 
 
-def recheck(agent, project, model: str, form: dict, needs: list[dict]) -> dict:
+def recheck(agent, project, model: str, form: dict, needs: list[dict], *, actor) -> dict:
     """Which of a reply's `needs` are still missing, and what is connected now. Asks no model."""
     model = model or utility_llm.model_at(project, 'mid', '', agent.workspace)
-    lv = _live(project, agent, model, form)
+    lv = _live(project, agent, model, form, actor)
     return {'needs': _needs(needs, [], lv), 'connected': lv.connected()}
 
 
@@ -245,7 +245,7 @@ def _sources(out, value, agent, project, lv: Live, problems) -> None:
     sources = {'ids': ids, 'change': [i for i in change if i in allowed - databases]}
     if agent.project_id == getattr(project, 'pk', None):
         try:
-            sources = agents_sources.validate(agent, sources)
+            sources = agents_sources.validate(agent, sources, lv.actor)
         except ValueError as exc:
             _drop(problems, 'Sources', str(exc))
             return

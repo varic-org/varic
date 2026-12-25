@@ -9,6 +9,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, tag
 
 from credentials_core import GRANT_EXPIRED
+from devtools.connection_scope import SYSTEM
 from devtools.models import WorkspaceMembership
 from integrations.mcp._fakes import TOKEN
 
@@ -126,7 +127,7 @@ class PlantedJunk(SignInCase, TestCase):
         conn.public_config = {**conn.public_config, 'oauth': 'x'}
         conn.secret_config = {'oauth': 'x', 'pending': 'y'}
         conn.save()
-        sources, _unreached = project_sources(self.project)  # the run's source pass
+        sources, _unreached = project_sources(self.project, actor=SYSTEM)  # the run's source pass
         self.assertEqual(sources, [])
         resp = self.client.get(f'{BASE}/connections/{conn.id}/oauth/status/')
         self.assertEqual((resp.status_code, resp.json()['state']), (200, 'needs_sign_in'))
@@ -209,7 +210,7 @@ class ConnectorLeft(SignInCase, TestCase):
     def run_sources(self):
         from ...agent_sources import project_sources
 
-        return project_sources(self.project)
+        return project_sources(self.project, actor=SYSTEM)
 
     def test_a_run_skips_the_grant_makes_no_token_call_and_says_why(self):
         sources, unreached = self.run_sources()
@@ -238,7 +239,7 @@ class ConnectorLeft(SignInCase, TestCase):
     def test_a_chat_turn_skips_it_too(self):
         from devtools.chat_sources import for_turn
 
-        runtime, _brief = for_turn(self.project, None, lambda *a, **k: None)
+        runtime, _brief = for_turn(self.project, None, lambda *a, **k: None, actor=SYSTEM)
         self.assertIsNone(runtime)  # nothing left to offer
         self.assertEqual(self.fake.sent(TOKEN_URL), [])
 

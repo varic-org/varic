@@ -34,7 +34,7 @@ def approve_definition_gate(run, node_id, *, approved_indices, project, user=Non
         run,
         node_id,
         approved_indices=approved_indices,
-        node_registry=rb._registry(project),
+        node_registry=rb._registry(project, actor=rb.actor_of(run)),
         connectors=lambda i: rb._NoopHandler(),
         user=user,
     )
@@ -56,7 +56,7 @@ def _approve_reply_gate(run, gate_run, proposals, approved_indices, project):
     gate_run.status = NodeRun.Status.DONE
     gate_run.completed_at = timezone.now()
     gate_run.save(update_fields=['outputs', 'status', 'completed_at'])
-    return run_workflow(resume=run, node_registry=rb._registry(project))
+    return run_workflow(resume=run, node_registry=rb._registry(project, actor=rb.actor_of(run)))
 
 
 def _approve_review_gate(run, gate_run, proposals, approved_indices, project, verdict):
@@ -148,4 +148,4 @@ def _approve_review_gate(run, gate_run, proposals, approved_indices, project, ve
         run.completed_at = timezone.now()
         run.save(update_fields=['status', 'completed_at'])
         return run
-    return run_workflow(resume=run, node_registry=rb._registry(project))
+    return run_workflow(resume=run, node_registry=rb._registry(project, actor=rb.actor_of(run)))

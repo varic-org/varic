@@ -42,6 +42,7 @@ import { ConflictCard } from './ConflictCard'
 import { ConnectionGroups } from './ConnectionGroups'
 import { groupOf } from './groups'
 import type { Group } from './groups'
+import { rowGone } from './rowGone'
 import { useConnectionActions } from './useConnectionActions'
 import { PageSkeleton } from '../PageSkeleton'
 
@@ -326,7 +327,8 @@ export default function IntegrationsTab({ projectId: project, isLocal, initialSe
       if (checked) announceRow(name, checked)
       else notify(`${saved.name} saved. ${savedNote(recordState(saved))}`)
     } catch (e) {
-      setDoorError(failureText(e))
+      if (door?.kind === 'form' && door.row && rowGone(e, door.row.name, () => {})) setDoor(null)
+      else setDoorError(failureText(e))
     } finally {
       setDoorBusy(false)
       load()

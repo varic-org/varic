@@ -17,6 +17,7 @@ from ninja.errors import HttpError
 
 from credentials_core import private_reach, urlguard
 from devtools import chat_sources, connection_scope
+from devtools.connection_scope import SYSTEM
 from devtools.factories import mkproject, workspace_for
 from devtools.models import WorkspaceMembership
 
@@ -80,9 +81,9 @@ class ConnectedOnceTests(Case):
 
     def test_a_project_less_chat_and_agent_use_it(self):
         made = self.create(workspace_id=self.ws.id)['id']
-        self.assertEqual(chat_sources.selection(None, [made], self.ws), {str(made)})
-        self.assertEqual([r['id'] for r in _rows(None, self.ws)], [made])
-        self.assertEqual([r['id'] for r in _rows(self.two)], [made])
+        self.assertEqual(chat_sources.selection(None, [made], self.ws, actor=SYSTEM), {str(made)})
+        self.assertEqual([r['id'] for r in _rows(None, self.ws, actor=SYSTEM)], [made])
+        self.assertEqual([r['id'] for r in _rows(self.two, actor=SYSTEM)], [made])
 
     def test_another_workspace_never_sees_or_changes_it(self):
         made = self.create()['id']
@@ -96,9 +97,9 @@ class ConnectedOnceTests(Case):
         self.assertEqual(self.put(f'{BASE}{made}/', body).status_code, 404)
         self.assertEqual(self.post(f'{BASE}{made}/enabled/', {'enabled': False}).status_code, 404)
         self.assertEqual(self.client.delete(f'{BASE}{made}/').status_code, 404)
-        self.assertEqual(_rows(theirs), [])
+        self.assertEqual(_rows(theirs, actor=SYSTEM), [])
         with self.assertRaises(HttpError):
-            chat_sources.selection(theirs, [made])
+            chat_sources.selection(theirs, [made], actor=SYSTEM)
 
     def test_any_member_manages_it(self):
         made = self.create()['id']

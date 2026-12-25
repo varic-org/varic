@@ -84,6 +84,7 @@ def tool(turn: AgentTurn, name, args) -> str:
         if job is None:
             raise ValueError('No job of yours has that id: list them first.')
         if action == 'note':
+            _kept_from_all(turn, noted=True)
             return _note(job, args)
         jid, here = (
             job.pk,
@@ -97,7 +98,17 @@ def tool(turn: AgentTurn, name, args) -> str:
         raise ValueError('A scheduled run cannot add jobs. Cancel this one when it is done.')
     if mine.count() >= MAX_JOBS:
         raise ValueError(f'This agent already has {MAX_JOBS} jobs: cancel one first.')
+    _kept_from_all(turn)
     return _add(turn, args, mine)
+
+
+def _kept_from_all(turn, noted=False) -> None:
+    """A job's prompt and notes are shown to everyone: none is written after this chat used
+    what not everyone talking to the agent may use."""
+    from . import agents_seen, hidden_words
+
+    if closed := agents_seen.closed_to_all(turn):
+        raise ValueError(hidden_words.not_scheduled(closed, noted))
 
 
 def _add(turn, args, mine) -> str:
@@ -196,9 +207,39 @@ def _note(job, args) -> str:
     return f'Job {job.pk}: note {key} {"kept" if value else "removed"}.'
 
 
+def _last_said(t: AgentTrigger, turns) -> str | None:
+    """The newest finished answer of `turns`, as the job's sender-less run may read it."""
+    from .agents_seen import for_model
+    from .connection_scope import through
+
+    done = turns.filter(status=AgentTurn.Status.DONE).only('id', 'final_text', 'used_sources')
+    if (row := done.order_by('-id').first()) is None:
+        return None
+    return for_model(through(t.agent), [row]).get(row.id, row.final_text)
+
+
+def told(job_id) -> str:
+    """What a job's run reads beside its stored prompt: the answers it builds on, read at the
+    run as its sender-less run may read them, and never stored on the turn."""
+    t = AgentTrigger.objects.filter(pk=job_id).select_related('agent').first()
+    if t is None:
+        return ''
+    parts = []
+    if (after := t.config.get('after_job')) is not None:
+        last = _last_said(
+            t, AgentTurn.objects.filter(trigger_id=after, trigger__agent_id=t.agent_id)
+        )
+        parts.append(f'Job {after} last said:\n{_clip(last or "(nothing yet)")}')
+    said = _last_said(t, AgentTurn.objects.filter(trigger_id=t.id))
+    if said and not routing.found_nothing(said):
+        parts.append(f'Your last report (do not repeat it):\n{_clip(said)}')
+    return '\n\n'.join(parts)
+
+
 def run_prompt(t: AgentTrigger, out=None) -> str | None:
-    """What a job's run is told, or None when its check saw no change (no run at all). A script
-    check is asked of the box, and the run comes when the box answers (on_check)."""
+    """What a job's run is told and keeps as its prompt, or None when its check saw no change
+    (no run at all). A script check is asked of the box, and the run comes when the box answers
+    (on_check). The answers it builds on are added at the run (`told`)."""
     parts = [t.config.get('prompt') or 'Do your job.']
     if 'script' in t.config.get('check', {}) and out is None:
         _ask_box(t)
@@ -208,15 +249,6 @@ def run_prompt(t: AgentTrigger, out=None) -> str | None:
         if seen is None:
             return None
         parts.append(seen)
-    if (after := t.config.get('after_job')) is not None:
-        last = (AgentTurn.objects.filter(trigger_id=after, trigger__agent_id=t.agent_id,
-                                         status=AgentTurn.Status.DONE)
-                .order_by('-id').values_list('final_text', flat=True).first())  # fmt: skip
-        parts.append(f'Job {after} last said:\n{_clip(last or "(nothing yet)")}')
-    said = (AgentTurn.objects.filter(trigger_id=t.id, status=AgentTurn.Status.DONE)
-            .order_by('-id').values_list('final_text', flat=True).first())  # fmt: skip
-    if said and not routing.found_nothing(said):
-        parts.append(f'Your last report (do not repeat it):\n{_clip(said)}')
     if notes := t.config.get('notes'):
         parts.append(
             'Your notes from earlier runs:\n' + '\n'.join(f'- {k}: {v}' for k, v in notes.items())
@@ -438,16 +470,23 @@ def report(turn: AgentTurn) -> None:
 
     agents_inbox.note(turn.agent, origin, f'({REPORT.format(id=jid)} from its run.)',
                       turn.final_text, REPORT.format(id=jid),
-                      {k: v for k, v in last.settings.items() if k != 'job'})  # fmt: skip
+                      {k: v for k, v in last.settings.items() if k != 'job'},
+                      AgentTurn.objects.get(pk=turn.pk).used_sources)  # fmt: skip
 
 
 def unseen_reports(turn: AgentTurn) -> str:
     """Jobs' reports added to this chat since its last real message: told to the next one, since
-    a resumed session never saw them."""
+    a resumed session never saw them. What it tells is stamped on `turn`."""
+    from .agents_seen import carry, fed, for_model
+    from .agents_sources import actor_of
+
     chat = turn.agent.turns.filter(session=turn.session, id__lt=turn.id).order_by('-id')
     said = []
     for t in chat:
         if not t.origin.startswith('Job ') or not t.origin.endswith(' reported'):
             break
-        said.append(f'{t.origin}: {t.final_text}')
+        said.append(t)
+    left = for_model(actor_of(turn), said)
+    carry(turn.pk, fed(said, left))
+    said = [f'{t.origin}: {left.get(t.id, t.final_text)}' for t in said]
     return '\n\n'.join(reversed(said))

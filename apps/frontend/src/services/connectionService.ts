@@ -1,7 +1,9 @@
 import api from './axios'
 
 export * from './connectionTypes'
-import type { Connection, ConnectionIn, SignInStart, SignInStartIn, SignInStatusOut } from './connectionTypes'
+import type {
+  Connection, ConnectionAccess, ConnectionAccessIn, ConnectionIn, SignInStart, SignInStartIn, SignInStatusOut,
+} from './connectionTypes'
 import { isWorkspaceScope } from './devtoolsService/chatTypes'
 import type { ChatScope } from './devtoolsService/chatTypes'
 
@@ -57,6 +59,11 @@ export const connectionService = {
 
   // Connect with sign-in (docs/CONTRACT.md M1–M6): the server makes the row if there is none
   // and answers the vendor's page to send the browser to; the row polls `signInStatus`.
+  access: (connId: number): Promise<ConnectionAccess> =>
+    api.get(`${BASE}/${connId}/access/`).then(r => r.data as ConnectionAccess),
+  setAccess: (connId: number, body: ConnectionAccessIn): Promise<ConnectionAccess> =>
+    api.put(`${BASE}/${connId}/access/`, body).then(r => r.data as ConnectionAccess),
+
   signInStart: (body: SignInStartIn): Promise<SignInStart> =>
     api.post(`${BASE}/oauth/start/`, body).then(r => r.data as SignInStart),
   signInStatus: (connId: number): Promise<SignInStatusOut> =>

@@ -18,6 +18,7 @@
 
 import type { Connection } from '../../../services/connectionTypes'
 import type { ChatProjectRow } from '../../../services/devtoolsService/chatTypes'
+import { usable } from '../../../utils/connectionAccess'
 import { isSource, sourceHost } from '../../../utils/isSource'
 
 /** The transports the owned client dials — `credentials_core/sources.py` `DIALABLE`.
@@ -77,7 +78,8 @@ function lineOf(c: Connection): string {
 
 /** The connection rows the picker offers: the integrations by name, then GitHub last. */
 export function chatSources(connections: Connection[]): ChatSource[] {
-  return connections
+  // Only what this person may use: a connection limited to other people is never offered.
+  return usable(connections)
     .filter(c => isDatabase(c) || isGithub(c) || (isSource(c) && DIALABLE.includes(transportOf(c))))
     .map((c): ChatSource => ({ id: String(c.id), name: c.name, host: lineOf(c), mark: markOf(c), ...(isGithub(c) && { github: true }) }))
     .sort((a, b) => Number(!!a.github) - Number(!!b.github) || a.name.localeCompare(b.name))
@@ -122,4 +124,20 @@ export function listedOnly(ids: string[] | null, listed: ChatSource[] | null, pr
   if (!ids || !listed) return ids
   const have = new Set(listed.map(s => s.id))
   return ids.filter(id => have.has(id) || (!projectsKnown && PROJECT_ID.test(id)))
+}
+
+/** Whether a failed send's sentence is the server refusing a connection its sender may no
+ *  longer use (`devtools/chat_sources.py` `CLOSED_SOURCE`); any other failure keeps its words. */
+export const closedRefusal = (said: string): boolean => said.startsWith('You can no longer use ')
+
+/** What a failed send says when a connection it named stopped being this person's to use
+ *  while the chat was open: the ids sent that were rows `before` and are not `after`. ''
+ *  when none was — the server's own sentence stands. */
+export function refusedLine(sent: string[] | undefined, before: ChatSource[], after: ChatSource[]): string {
+  const still = new Set(after.map(s => s.id))
+  const names = before.filter(s => sent?.includes(s.id) && !still.has(s.id)).map(s => s.name)
+  if (!names.length) return ''
+  if (names.length === 1) return `You can no longer use ${names[0]}. It is unticked now — send again.`
+  const listed = `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  return `You can no longer use ${listed}. They are unticked now — send again.`
 }

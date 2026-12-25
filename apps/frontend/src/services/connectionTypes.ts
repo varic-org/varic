@@ -114,6 +114,59 @@ export interface Connection {
   /** On a save's answer only: the server accepted plain http to an allowed private host
    *  (R797 §5) and says so in one line. '' otherwise. */
   note?: string
+  /** SERVED: what it is, whatever its details say. '' is an account Varic uses itself. */
+  kind?: 'source' | 'database' | ''
+  /** Who may use it, and what THIS reader may do. Read through `utils/connectionAccess`:
+   *  a row its reader may not use arrives with its details removed. */
+  access?: 'everyone' | 'restricted'
+  can_use?: boolean
+  can_manage_access?: boolean
+  /** Limited, and at least one agent holds it. */
+  has_agents?: boolean
+}
+
+export interface ConnectionAccessMember {
+  kind: 'member'
+  user_id: number
+  username: string
+  email: string
+  status: string
+}
+
+export interface ConnectionAccessAdmin {
+  user_id: number
+  username: string
+  email: string
+  role: string
+}
+
+/** An agent that holds it: anyone who talks to the agent can get answers through it. */
+export interface ConnectionAccessAgent {
+  agent_id: number
+  name: string
+  project_id: number | null
+  /** Its project was deleted: kept while held, never added again. */
+  project_deleted: boolean
+}
+
+/** `GET`/`PUT /connections/{id}/access/`. `refusal`, `members`, `always` and `agents` are
+ *  filled only for someone who decides. */
+export interface ConnectionAccess {
+  access: 'everyone' | 'restricted'
+  can_use: boolean
+  can_manage_access: boolean
+  refusal: string | null
+  members: ConnectionAccessMember[]
+  always: ConnectionAccessAdmin[]
+  agents: ConnectionAccessAgent[]
+}
+
+export interface ConnectionAccessIn {
+  access: 'everyone' | 'restricted'
+  /** The whole set; left out, the set stays as it is. */
+  user_ids?: number[]
+  /** The whole set of agents; left out, it stays as it is. */
+  agent_ids?: number[]
 }
 
 export interface ConnectionIn {

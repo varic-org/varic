@@ -1,8 +1,8 @@
 """Agent Builder subsystem — data model.
 
 The generic workflow graph (definition, run, node run, callback) and its config
-layer (Connection, Skill). The classes live in two LEAF siblings — `models_workflow`
-and `models_config` — and this module re-exports every one of them, so `from .models
+layer (Connection, Skill). The classes live in LEAF siblings — `models_workflow`,
+`models_config` and `models_access` — and this module re-exports every one of them, so `from .models
 import WorkflowRun` and Django's own `agentbuilder.models` app import keep working.
 
 **A model's identity is NOT its module.** Django takes `app_label` from the app
@@ -17,6 +17,7 @@ from core.models import (
     TimestampedModel,  # noqa: F401  (re-exported: the base every model here extends)
 )
 
+from .models_access import ConnectionGrant  # noqa: F401  (re-exported: who may use a connection)
 from .models_config import (  # noqa: F401  (re-exported: the config layer)
     Connection,
     McpOAuthClient,

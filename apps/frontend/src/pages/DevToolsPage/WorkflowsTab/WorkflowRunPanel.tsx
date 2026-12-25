@@ -13,6 +13,7 @@ import { statusLabel } from './workflowFormat'
 import { isRetried, rowNumbers, runNumbers } from './nodeLogFormat'
 import { NumberSegments } from './numberSegments'
 import { RefreshButton } from './WorkflowRunPopovers'
+import { HIDDEN, hiddenSentence, isHidden } from '../../../utils/connectionAccess'
 
 // ─── gate proposals: readable, per-item approval for ANY gate ─────────────────
 // Generic by design — every proposal (a GitHub review finding, a DB row
@@ -156,7 +157,8 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
   const failedErr = failedNr && typeof failedNr.outputs?.error === 'object' && failedNr.outputs.error !== null
     ? failedNr.outputs.error as { kind?: string; message?: string } : null
   const failKind = failedErr?.kind
-  const bannerMsg = run.reason || failedErr?.message || failedNr?.error || run.error
+  const bannerMsg = failedNr && isHidden(failedNr) ? hiddenSentence(isHidden(run) ? run.hidden_by! : failedNr.hidden_by!, 'banner')
+    : run.reason || failedErr?.message || failedNr?.error || run.error
   const showBanner = run.status === 'failed' || run.status === 'handled'
   const kindBadge = (k: string) => {
     const s = k === 'infra' ? { bg: pal.bandLabelBg, color: pal.purpleText, border: pal.bandLabelBorder }
@@ -294,6 +296,7 @@ export function RunPanel({ run, nodes, busy, notice, onRefresh, onApprove, onClo
                 {typeof (nr.outputs as Record<string, unknown>)?.iterations === 'number' ? ` · ↻ ${String((nr.outputs as Record<string, unknown>).iterations)}×` : ''}
                 {(nr.outputs as Record<string, unknown>)?.outcome ? ` · → ${String((nr.outputs as Record<string, unknown>).outcome)}` : ''}
                 {nr.error && nr.status !== 'failed' ? ` · ${nr.error.slice(0, 50)}` : ''}
+                {isHidden(nr) ? HIDDEN.stepSuffix : ''}
               </Text>
               {/* WHICH GitHub credential acted. Emitted as `posted_as` on every write and
                   `read_as` on every read — a failed GitHub step is otherwise a guessing

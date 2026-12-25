@@ -50,6 +50,8 @@ from . import api_workflow_code_hosts  # noqa: E402, F401
 from . import api_workflow_mcp_oauth  # noqa: E402, F401
 from . import api_workflow_mcp_oauth_callback  # noqa: E402, F401
 from . import api_workflow_reach  # noqa: E402, F401
+from . import api_workflow_access  # noqa: E402, F401
+from . import api_workflow_query  # noqa: E402, F401
 
 # isort: on
 
@@ -60,7 +62,7 @@ from . import api_workflow_reach  # noqa: E402, F401
 
 # isort: off
 from .api_workflow_connections import _acting_ids, _conn_row  # noqa: E402, F401
-from .api_workflow_connections import _owned_connection  # noqa: E402, F401
+from .api_workflow_connections import _owned_connection, _stamp_valid  # noqa: E402, F401
 from .api_workflow_definitions import _validate_agent_models  # noqa: E402, F401
 from .api_workflow_catalog import _member_skills, _owned_skill, _skill_row  # noqa: E402, F401
 from .api_workflow_catalog import _skill_workspace  # noqa: E402, F401

@@ -13,6 +13,7 @@ from credentials_core import private_reach
 from integrations.database import chat_tool
 
 from .. import chat_sources
+from ..connection_scope import SYSTEM
 from ..factories import mint_host, workspace_for
 from ..models import WorkerHost
 
@@ -64,11 +65,11 @@ class ServerDatabaseCallersAreOnTheCloudPlane(TestCase):
     @override_settings(BOX_RPC_TRANSPORT='http')
     def test_a_server_screens_chat_s_databases(self):
         with mock.patch.object(chat_sources, 'rows_of', return_value=[]):
-            self.assertFalse(chat_sources.databases_for(object(), None).private_ok)
+            self.assertFalse(chat_sources.databases_for(object(), None, actor=SYSTEM).private_ok)
 
     @override_settings(BOX_RPC_TRANSPORT='inproc')
     def test_the_users_own_machine_does_not(self):
         with mock.patch.object(chat_sources, 'rows_of', return_value=[]):
-            reads = chat_sources.databases_for(object(), None)
+            reads = chat_sources.databases_for(object(), None, actor=SYSTEM)
         self.assertIsInstance(reads, chat_tool.Databases)
         self.assertTrue(reads.private_ok)

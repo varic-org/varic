@@ -14,6 +14,15 @@ export const ACCESS: { value: Access; label: string }[] = [
 ]
 
 export const CHANGE_NOTE = 'Every change asks first'
+export const LIMITED_NOTE = 'Limited to chosen people. The agent uses it only when one of them sends the message.'
+export const GIVEN_NOTE = 'Limited to chosen people. This agent can use it for anyone who talks to it.'
+export const THROUGH_NOTE = 'Limited to chosen people. This agent can use it for anyone who talks to it; only chosen people can change its access.'
+
+/** A row's one quiet line under its name, the first that holds: only the agent lets this person
+ *  use it, every change asks first, the agent holds it, only chosen people can use it; '' for
+ *  none. (A problem is said louder, in its place.) */
+export const quietLine = (asks: boolean, limited: boolean | undefined, given = false, through = false): string =>
+  (through ? THROUGH_NOTE : asks ? CHANGE_NOTE : !limited ? '' : given ? GIVEN_NOTE : LIMITED_NOTE)
 /** A database's access, fixed: its queries run in a transaction that is always rolled back. */
 export const DATABASE_ACCESS = 'Read only'
 export const DATABASE_TAG = 'database'

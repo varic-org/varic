@@ -36,16 +36,25 @@ function useChatSources({ scope, conversationId, conversations }: SourcesStateAr
   const [connections, setConnections] = useState<Connection[] | null>(null)
   const [narrowed, setNarrowed] = useState<string[] | null>(null)
 
-  const load = useCallback(() => {
+  // The scope on screen: an answer for another one (a project left behind) is dropped.
+  const shown = useRef(scope)
+  shown.current = scope
+  const load = useCallback(() => (
     // A workspace chat lists the workspace's connections; a project's, its own and the workspace's.
     connectionService.list(scope)
-      .then(setConnections)
+      .then((rows): Connection[] | null => {
+        if (shown.current !== scope) return null
+        setConnections(rows)
+        return rows
+      })
       // A failed list leaves the picker unmounted rather than claiming this project has
       // nothing connected — and leaves a stored narrowing unpruned, so the turn still
       // runs on exactly what the conversation chose.
-      .catch(() => {})
-  }, [scope])
-  useEffect(() => { setConnections(null); load() }, [load])
+      .catch(() => null)
+  ), [scope])
+  /** Read the connections again; the rows they make, or null when the read failed. */
+  const reload = useCallback(() => load().then(rows => rows && chatSources(rows)), [load])
+  useEffect(() => { setConnections(null); void load() }, [load])
 
   // The workspace's other projects (`chat_projects`): code chat reads directly. `null` until
   // known; a failed read offers none and keeps any ticked project id (`listedOnly`).
@@ -105,7 +114,7 @@ function useChatSources({ scope, conversationId, conversations }: SourcesStateAr
     if (conversationId) devtoolsService.setConversationSources(conversationId, ids, scope).catch(() => {})
   }, [conversationId, scope])
 
-  return { sources, selected, setSelected, sentSources: kept ?? undefined }
+  return { sources, selected, setSelected, sentSources: kept ?? undefined, reload }
 }
 
 export { useChatSources }

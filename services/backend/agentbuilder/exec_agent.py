@@ -6,6 +6,7 @@ import time and leave those patches invisible.
 """
 
 from devtools import utility_llm
+from devtools.connection_scope import SYSTEM
 from llm_core.providers.vendor_complete import VendorRefused
 
 from . import (
@@ -49,8 +50,9 @@ class AgentExec:
 
     spec = NodeSpec(type='agent')
 
-    def __init__(self, project, github=None):
+    def __init__(self, project, github=None, actor=SYSTEM):
         self.project = project
+        self.actor = actor  # whose access its sources are read with
         # (connection_id) -> GitHubConnector, for the `read_file` tool. Optional so a
         # bare AgentExec(project) — every existing caller and fixture — still constructs;
         # a step with no tools never touches it.
@@ -228,7 +230,7 @@ class AgentExec:
         # here, before the model. An absent switch reads off, so every step written
         # before it behaves exactly as it did.
         runtime, unreached, source_brief = (
-            agent_sources.for_step(ctx, self.project, tool_ids)
+            agent_sources.for_step(ctx, self.project, tool_ids, actor=self.actor)
             if agent_sources.wants_sources(ctx.config)
             else (None, [], '')
         )
@@ -362,7 +364,7 @@ class AgentExec:
                 }
             )
         runtime, unreached, source_brief = (
-            agent_sources.for_step(ctx, self.project, tool_ids)
+            agent_sources.for_step(ctx, self.project, tool_ids, actor=self.actor)
             if agent_sources.wants_sources(ctx.config)
             else (None, [], '')
         )

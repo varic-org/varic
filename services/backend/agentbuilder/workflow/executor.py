@@ -98,6 +98,7 @@ def run_workflow(
     definition=None,
     resume: WorkflowRun | None = None,
     parallel: bool = False,
+    started_by=None,
 ) -> WorkflowRun:
     """Execute (or resume) a workflow graph and return the WorkflowRun.
 
@@ -121,6 +122,7 @@ def run_workflow(
         nodes=nodes,
         edges=edges,
         trigger_payload=trigger_payload,
+        started_by=started_by,
     )
     if nodes is None:
         return run  # a resume that lost to a cancel — nothing ran, the run is refreshed

@@ -11,7 +11,10 @@
 import { Box } from '@varic/ui'
 import type { Connection } from '../../../services/connectionTypes'
 import type { CatalogEngine, CatalogPreset, CatalogTracker } from '../../../services/integrationsCatalogTypes'
+import { canUse } from '../../../utils/connectionAccess'
+import { whoOf } from './access'
 import { TRACKS_ISSUES, tracksIssues } from './catalog'
+import { ClosedRow } from './ClosedRow'
 import { isEnabled, recordState } from './credentialState'
 import { ConnectionRow } from './ConnectionRow'
 import { SignInRow } from './SignInRow'
@@ -38,6 +41,9 @@ export interface RowHandlers {
   startedId: number | null
   onUseToken: (row: Connection) => void
   onChanged: () => void
+  /** Open "Who can use this" for a row. Present only where connections can be limited to
+   *  chosen people (a Cloud workspace): without it no row says or shows anything of it. */
+  onAccess?: (row: Connection) => void
 }
 
 export interface ConnectionsListProps extends RowHandlers {
@@ -47,10 +53,14 @@ export interface ConnectionsListProps extends RowHandlers {
 /** One row, wired. Shared with `IdentitySection`, which draws the acts rows after its two
  *  fixed slots — the same line, the same handlers, written once. */
 export function connectionRow(c: Connection, h: RowHandlers) {
+  // Before the sign-in branch: a closed row has no status to ask for.
+  if (h.onAccess && !canUse(c)) return <ClosedRow key={c.id} row={c} />
   const note = tracksIssues(c.public_config.preset, h.trackers) ? TRACKS_ISSUES : ''
+  const who = h.onAccess ? whoOf(c) : null
+  const onAccess = h.onAccess && c.can_manage_access ? () => h.onAccess?.(c) : undefined
   if (isSignInRow(c)) {
     return (
-      <SignInRow key={c.id} row={c} note={note} presets={h.presets} busy={h.busyId === c.id} now={h.now} started={h.startedId === c.id}
+      <SignInRow key={c.id} row={c} note={note} who={who} onAccess={onAccess} presets={h.presets} busy={h.busyId === c.id} now={h.now} started={h.startedId === c.id}
         onRemove={() => h.onRemove(c)} onSetEnabled={(enabled) => h.onSetEnabled(c, enabled)}
         onUseToken={() => h.onUseToken(c)} onChanged={h.onChanged} />
     )
@@ -69,6 +79,8 @@ export function connectionRow(c: Connection, h: RowHandlers) {
       onEdit={() => h.onEdit(c)}
       onRemove={() => h.onRemove(c)}
       onSetEnabled={(enabled) => h.onSetEnabled(c, enabled)}
+      who={who}
+      onAccess={onAccess}
     />
   )
 }
@@ -77,7 +89,7 @@ export function ConnectionsList({ rows, ...h }: ConnectionsListProps) {
   // A TURNED-OFF ROW IS NEVER PROMOTED, whatever the vendor last said about it. Nothing is
   // spending it, so a rejection on it is an alarm about something that cannot happen — and
   // the screen has exactly one alarm to spend.
-  const alarming = (c: Connection) => isEnabled(c) && recordState(c) === 'invalid'
+  const alarming = (c: Connection) => canUse(c) && isEnabled(c) && recordState(c) === 'invalid'
   // By name, the order the node's Sources picker uses — so the group and the node's list
   // read the same top to bottom.
   const sorted = [...rows].sort((a, b) => a.name.localeCompare(b.name))

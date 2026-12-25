@@ -27,7 +27,8 @@ from ninja.errors import HttpError
 # Imported via the parent, never directly: `api_workflow.py` binds the namespace and THEN
 # imports the route modules, so importing a route module first re-enters it half-built.
 from agentbuilder import api_workflow  # noqa: F401  (import order is the point)
-from agentbuilder.api_workflow_connections import _conn_row, generate_query, validate_connection
+from agentbuilder.api_workflow_connections import _conn_row, validate_connection
+from agentbuilder.api_workflow_query import generate_query
 from agentbuilder.api_workflow_schemas import GenerateQueryIn
 from credentials_core import (
     ANTHROPIC,

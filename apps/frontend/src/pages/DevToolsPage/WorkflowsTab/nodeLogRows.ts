@@ -6,6 +6,7 @@
 import type { NodeMetrics, NodeRunRow, TraceEvent } from '../../../services/workflowTypes'
 import { modelIdLabel } from '../../../components/ModelPicker/gateway'
 import { notReachedLines, type ReasonLine } from './sourceReasons'
+import { hiddenSentence, isHidden } from '../../../utils/connectionAccess'
 import { fmtCost, rowNumbers, tokensLabel, type NumberSegment } from './nodeLogFormat'
 
 export type LogTone = 'danger' | 'warning' | 'strong'
@@ -106,7 +107,9 @@ const TRAILING = new Set(['shape_miss', 'agent', 'confidence_capped'])
 /** Every event as a row, in order, with a `pass K of N` line before each pass after the
  *  first. A pass starts at the first non-trailing event after a `metrics` event; N counts
  *  the metrics events plus one for a pass that has started and not yet reported. */
-export function logLines(events: TraceEvent[], opts: { live: boolean }): LogLine[] {
+export function logLines(all: TraceEvent[], opts: { live: boolean }): LogLine[] {
+  // Which connections a step dialled is bookkeeping for who may see it, not a step of work.
+  const events = all.filter(e => e.kind !== 'sources_dialled')
   const starts: number[] = []
   events.forEach((ev, i) => {
     if (ev.kind !== 'metrics') return
@@ -133,7 +136,7 @@ export function waitsOn(nodeId: string, edges: { source: string; target: string 
   return edges.filter(e => e.target === nodeId).map(e => labelOf(e.source))
 }
 
-type Row = Pick<NodeRunRow, 'node_type' | 'status' | 'metrics' | 'outputs'>
+type Row = Pick<NodeRunRow, 'node_type' | 'status' | 'metrics' | 'outputs' | 'hidden_by'>
 
 /** The engine's own sentence for a skipped step (`outputs.not_reached`): which check ended its path. */
 const notReached = (nr: Pick<NodeRunRow, 'outputs'>): string | null => {
@@ -148,6 +151,7 @@ const stoppedMidStep = (nr: Pick<NodeRunRow, 'outputs'>): boolean =>
 /** Why the dock has no rows — null when it should show rows (or, live, wait for them). A
  *  step the engine has not reached has no row at all, which reads the same as `pending`. */
 export function emptyState(nr: Row | undefined, events: TraceEvent[], waits: string[]): string | null {
+  if (nr && isHidden(nr)) return hiddenSentence(nr.hidden_by!, 'step')
   if (!nr || nr.status === 'pending') return waits.length ? `Hasn't started — waiting on ${waits.join(', ')}.` : "Hasn't started."
   if (nr.status === 'skipped' && stoppedMidStep(nr)) return 'Stopped while it was running. It did not finish.'
   if (nr.status === 'skipped') return `Skipped — never ran. ${notReached(nr) ?? 'No step upstream reached it.'}`

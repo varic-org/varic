@@ -11,6 +11,7 @@ The already-shared shapes still live in `schemas.py`; only the inline ones moved
 """
 
 from ninja import Schema
+from pydantic import StrictInt
 
 
 class GateDecision(Schema):
@@ -108,6 +109,61 @@ class ConnectionRow(Schema):
     # On the answer to a save that took a new address only: the server accepted plain http to
     # an allowed private host (R797 item 5), shown under the field. '' otherwise.
     note: str = ''
+    # Who may use it ('everyone' or 'restricted'), and what THIS reader may do with it. A row
+    # they may not use is listed by name, kind and state, with no other detail.
+    kind: str = ''  # 'source' | 'database' | '' for an account Varic reads for itself
+    access: str = 'everyone'
+    can_use: bool = True
+    can_manage_access: bool = False
+    #: Limited, and given to an agent too; false on a row this reader may not use.
+    has_agents: bool = False
+
+
+class ConnectionMember(Schema):
+    """Someone a restricted connection is given to. `status`: their membership's, so one
+    suspended since still shows."""
+
+    kind: str = 'member'
+    user_id: int
+    username: str
+    email: str
+    status: str
+
+
+class ConnectionAdmin(Schema):
+    user_id: int
+    username: str
+    email: str
+    role: str
+
+
+class ConnectionAgent(Schema):
+    agent_id: int
+    name: str
+    project_id: int | None = None
+    project_deleted: bool = False
+
+
+class ConnectionAccessOut(Schema):
+    access: str
+    can_use: bool
+    can_manage_access: bool
+    #: For someone who decides: why it cannot be restricted now, else null.
+    refusal: str | None = None
+    #: The members it is given to; empty for a reader who may not manage its access.
+    members: list[ConnectionMember] = []
+    #: The owners and admins, who use it without a grant; empty for the same reader.
+    always: list[ConnectionAdmin] = []
+    #: The agents it is given to, for everyone who talks to them; empty for the same reader.
+    agents: list[ConnectionAgent] = []
+
+
+class ConnectionAccessIn(Schema):
+    access: str
+    #: The whole set it is given to, as user ids; left out, the set stays as it is.
+    user_ids: list[StrictInt] = None
+    #: The whole set of agents it is given to; left out, that set stays as it is.
+    agent_ids: list[StrictInt] = None
 
 
 class SetEnabledIn(Schema):

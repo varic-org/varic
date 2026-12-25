@@ -19,6 +19,7 @@ from ninja.errors import HttpError
 
 from .. import api, chat_store, conversation_access
 from ..api import _voice_token_auth, devtools_auth
+from ..api import conversations as api_conversations
 from ..models import DevToolsAttachment, WorkspaceMembership
 from ..schemas import TranscribeOut
 
@@ -57,7 +58,7 @@ def get_attachment(request, attachment_id: str, project_id: int | None = None):
     read 404s rather than announcing it exists."""
     scope = {'project': api.get_project_or_404(request, project_id)} if project_id else {}
     try:
-        att = DevToolsAttachment.objects.select_related('conversation').get(
+        att = DevToolsAttachment.objects.select_related('conversation', 'message').get(
             id=attachment_id, **scope
         )
     except (DevToolsAttachment.DoesNotExist, DjangoValidationError, ValueError):
@@ -68,6 +69,8 @@ def get_attachment(request, attachment_id: str, project_id: int | None = None):
     conversation_access.conversation_or_404(
         request.user, conv.id, project=conv.project, workspace=conv.workspace
     )
+    if att.message is not None and api_conversations.hidden(request.user, conv, [att.message]):
+        raise HttpError(404, 'Attachment not found')
     try:
         # Whichever store this row uses (`bytes_out` is the one reader). A key whose file
         # is gone is NOT FOUND, never a 500: the row is a pointer, and a pointer into

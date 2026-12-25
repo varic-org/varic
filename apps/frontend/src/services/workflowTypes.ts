@@ -29,6 +29,7 @@ export interface WorkflowLastRun {
   reason?: string
   ok_count?: number
   failed_count?: number
+  hidden_by?: string[]
 }
 
 export interface WorkflowDef {
@@ -75,6 +76,9 @@ export interface NodeRunRow {
   /** Served ONLY on the row named by `?trace=<node_id>` (PR-6) and absent everywhere else —
       the 5 s run poll never pays for traces. A live step's trace grows between polls. */
   trace?: TraceEvent[]
+  /** It or a step before it used a limited connection this reader may not use: inputs,
+   *  outputs, trace and error are not sent. */
+  hidden_by?: string[]
 }
 
 /** One thing a step did, as its context emitted it. `t` is seconds since the step started;
@@ -104,6 +108,8 @@ export interface WorkflowRunRow {
   /** The sum of the steps' model spend; null the moment any model-calling step cannot be
       priced. Optional for the same reason as `metrics`. */
   cost_usd?: number | null
+  /** A step of it is hidden from this reader: `reason` and `error` are blank. */
+  hidden_by?: string[]
 }
 
 export interface WorkflowRunDetail extends WorkflowRunRow {

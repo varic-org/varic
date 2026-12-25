@@ -37,20 +37,22 @@ UNKNOWN_SOURCE = (
     'These are not connections of this project: {ids}. Untick them in Sources, or connect '
     'them on the Integrations page.'
 )
+#: The same refusal for a connection of this place its sender may not use, by its name.
+CLOSED_SOURCE = 'You can no longer use {names}. Untick {them} in Sources and send again.'
 
 
-def rows_of(project, workspace, consult_only=False):
+def rows_of(project, workspace, consult_only=False, *, actor):
     from agentbuilder.agent_sources import _rows
 
-    return _rows(project, workspace, consult_only)
+    return _rows(project, workspace, consult_only, actor=actor)
 
 
-def selection(project, requested, workspace=None):
-    """The connection ids this turn may ask — `None` for EVERY connection the project has.
+def selection(project, requested, workspace=None, *, actor):
+    """The connection ids this turn may ask — `None` for EVERY connection `actor` may use.
 
     `None`/absent is the shipped default and the composer's "all on". `[]` is the person
     saying *none*, and it is a real answer, not a missing one. An id this project does not
-    own is a 400 naming it, raised before a conversation is minted, a message stored or a
+    own, or `actor` may not use, is a 400 naming it, raised before a conversation is minted, a message stored or a
     source dialled.
     """
     if requested is None:
@@ -59,11 +61,18 @@ def selection(project, requested, workspace=None):
     if not wanted:
         return set()
 
-    from .connection_scope import visible
+    from .connection_scope import usable
 
-    have = {str(cid) for cid in visible(project, workspace).values_list('id', flat=True)}
+    have = {str(cid) for cid in usable(actor, project, workspace).values_list('id', flat=True)}
     missing = [w for w in wanted if w not in have]
     if missing:
+        from .connection_scope import visible
+
+        there = visible(project, workspace).filter(id__in=[m for m in missing if m.isdigit()])
+        if names := sorted(there.values_list('name', flat=True)):
+            listed = ' and '.join(filter(None, (', '.join(names[:-1]), names[-1])))
+            them = 'it' if len(names) == 1 else 'them'
+            raise HttpError(400, CLOSED_SOURCE.format(names=listed, them=them))
         raise HttpError(400, UNKNOWN_SOURCE.format(ids=', '.join(missing)))
     return set(wanted)
 
@@ -106,7 +115,7 @@ def github_for(project, selected, workspace=None, taken=()):
     return github_chat.server(GitHubClient(found.value), name), [], github_chat.brief(name)
 
 
-def has_any(project, workspace=None) -> bool:
+def has_any(project, workspace=None, *, actor) -> bool:
     """Does this project have a connection a chat turn could CONSULT at all — a dialable
     source, or a database it could query?
 
@@ -120,7 +129,7 @@ def has_any(project, workspace=None) -> bool:
     whose only connection is a Postgres box can have a number in its answer that came out
     of that box, and the key's absence would say it has nothing to consult.
     """
-    rows = rows_of(project, workspace)
+    rows = rows_of(project, workspace, actor=actor)
     sources, _unreached = resolve_sources(rows, local_box.plane(), None)
     if sources or chat_db.databases(rows):
         return True
@@ -130,7 +139,7 @@ def has_any(project, workspace=None) -> bool:
     return resolved_github(project, workspace=workspace) is not None
 
 
-def databases_for(project, selected, workspace=None):
+def databases_for(project, selected, workspace=None, *, actor):
     """This turn's `chat_tool.Databases` — the connected databases it may query and the log
     of what it read.
 
@@ -140,7 +149,7 @@ def databases_for(project, selected, workspace=None):
     every connection, including one added tomorrow; `set()` is the person saying *none*,
     and it leaves nothing to query.
     """
-    rows = rows_of(project, workspace)
+    rows = rows_of(project, workspace, actor=actor)
     if selected is not None:
         rows = [row for row in rows if str(row['id']) in selected]
     return chat_db.Databases(rows, private_ok=local_box.on_this_computer())
@@ -153,16 +162,19 @@ def departed(rows):
     return fresh(rows, set())
 
 
-def resolve(project, selected, workspace=None, renew=True, rows=None):
+def resolve(project, selected, workspace=None, renew=True, rows=None, *, actor=None):
     """`(sources, not_reached)` for the `selected` connection ids (`None`: every one), ready to
     dial and nothing dialled: sign-ins renewed when due (`renew`), and an address this server
     may not dial refused. An agent's sources resolve here too (`agents_sources`): it loads its
-    `rows` once, lists them without renewing, and renews only the one it is about to dial."""
+    `rows` once, lists them without renewing, and renews only the one it is about to dial.
+    Give the `rows` already read for someone, or the `actor` to read them as: never both."""
     # Only the ADDRESSED ids go to the resolver: the picker lists databases too, and a
     # ticked database is queried (`databases_for`), not a source that failed to resolve.
     from agentbuilder.mcp_oauth.refresh import fresh
 
-    rows = rows_of(project, workspace) if rows is None else rows
+    if (rows is None) == (actor is None):
+        raise TypeError('resolve takes the rows, or the actor to read them as: one of the two.')
+    rows = rows_of(project, workspace, actor=actor) if rows is None else rows
     addressed = addressed_ids(rows, selected)
     rows = fresh(rows, addressed) if renew else departed(rows)
     sources, unreached = resolve_sources(rows, local_box.plane(), addressed)
@@ -170,7 +182,7 @@ def resolve(project, selected, workspace=None, renew=True, rows=None):
     return sources, [*unreached, *refused]
 
 
-def for_turn(project, selected, emit, database=None, outputs=None, workspace=None):
+def for_turn(project, selected, emit, database=None, outputs=None, workspace=None, *, actor):
     """`(runtime, brief)` for one chat turn — `(None, '')` when nothing may be asked.
 
     NOTHING SELECTED MEANS NOTHING ABOUT SOURCES (D-M4): no runtime is built, so the
@@ -194,7 +206,7 @@ def for_turn(project, selected, emit, database=None, outputs=None, workspace=Non
     if selected is not None and not selected:
         return None, brief([], [], outputs=has_outputs)
 
-    sources, unreached = resolve(project, selected, workspace)
+    sources, unreached = resolve(project, selected, workspace, actor=actor)
     github, github_unreached, github_line = github_for(
         project, selected, workspace, taken=[s['name'] for s in sources]
     )
@@ -276,3 +288,13 @@ def turn_tools(base_tools, runtime):
     if runtime is None or not runtime.names():
         return base_tools
     return [*base_tools, *catalog.catalog_tools(runtime)]
+
+
+def stamp(conversation, runtime=None, database=None) -> list[int]:
+    """Who may see an answer once it is shared: the connections it dialled, by the row each call
+    went to, and those the chat's earlier answers read, since they are fed to the model too."""
+    past = conversation.messages.values_list('used_sources', flat=True)
+    ids = {i for got in past for i in got or () if type(i) is int}
+    for log in (runtime, database):
+        ids |= {int(i) for i in (log.dialled if log is not None else ()) if i is not None}
+    return sorted(ids)

@@ -118,7 +118,7 @@ export function Inspector({ agent: saved, triggers, agents, failed, onTriggersCh
       untouched={triggers !== null && !mine.length && !agent.last_turn && !agent.working} />
     <Section title="Sources" aside={sourcesLine(agent.sources)}>
       <Text px="8px" {...SMALL}>What it can ask while it works. Read only unless you say so.</Text>
-      <Box mx="-16px"><AgentSources scope={agentScope(agent)} value={agent.sources} disabled={false} onChange={sources => void save({ sources })} /></Box>
+      <Box mx="-16px"><AgentSources scope={agentScope(agent)} agentId={agent.id} value={agent.sources} disabled={false} onChange={sources => void save({ sources })} /></Box>
       <Button alignSelf="flex-start" variant="link" size="sm" fontSize="12.5px" ml="8px" onClick={() => navigate(sourcesHref())}>Manage sources ›</Button>
     </Section>
     <ModelSection prefill={isNew || moved} onPrefill={p => { prefilled(saved.id, p); void save(p, false) }} agent={agent} providers={providers} health={health} setup={setup} checked={checked} onCheck={onCheck} onSave={save} />

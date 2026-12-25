@@ -5,6 +5,7 @@ import { useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { connectionService } from '../../../services/connectionService'
 import type { Connection } from '../../../services/connectionTypes'
+import { rowGone } from './rowGone'
 
 export interface ConnectionActionDeps {
   /** Only the local plane's routes read it; a workspace's page has none. */
@@ -25,8 +26,8 @@ export function useConnectionActions({ projectId, setConns, notify, announceRow,
       const updated = await connectionService.validate(row.id, projectId)
       setConns(cs => cs.map(c => (c.id === updated.id ? updated : c)))
       announceRow(row.name, updated)
-    } catch {
-      notify(`Couldn't check ${row.name} just now — try again.`)
+    } catch (e) {
+      if (!rowGone(e, row.name, load)) notify(`Couldn't check ${row.name} just now — try again.`)
     } finally {
       setCheckingConn(null)
     }
@@ -49,8 +50,8 @@ export function useConnectionActions({ projectId, setConns, notify, announceRow,
       notify(enabled
         ? `${row.name} is on again.`
         : `${row.name} is turned off. Its settings are kept; steps can't use it.`)
-    } catch {
-      notify(`Could not change ${row.name}. It is unchanged — try again.`)
+    } catch (e) {
+      if (!rowGone(e, row.name, () => {})) notify(`Could not change ${row.name}. It is unchanged — try again.`)
     } finally {
       setBusyConn(null)
       load()
@@ -62,8 +63,8 @@ export function useConnectionActions({ projectId, setConns, notify, announceRow,
     try {
       await connectionService.remove(row.id, projectId)
       notify(`${row.name} removed.`)
-    } catch {
-      notify(`Could not remove ${row.name}. It is unchanged — try again.`)
+    } catch (e) {
+      if (!rowGone(e, row.name, () => {})) notify(`Could not remove ${row.name}. It is unchanged — try again.`)
     } finally {
       setBusyConn(null)
       load()

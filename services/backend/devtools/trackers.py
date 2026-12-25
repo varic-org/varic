@@ -35,7 +35,9 @@ LOOKUP_SECONDS = 6.0
 def _rows(project, workspace):
     from agentbuilder.agent_sources import _rows
 
-    return _rows(project, workspace, consult_only=True)
+    from .connection_scope import SYSTEM
+
+    return _rows(project, workspace, consult_only=True, actor=SYSTEM)
 
 
 def _github_token(project, workspace):
@@ -257,13 +259,15 @@ def fill_empty(ws, t, scope: str) -> bool:
 
 
 def validate_choice(workspace, tracker_id: str, scope: str) -> tuple[str, str]:
+    from agentbuilder.connection_access import not_available
+
     from .branch_naming import InvalidTemplateError
 
     if not tracker_id:
         return '', ''
     t = tracker_for(tracker_id)
     if t is None or t not in available(workspace):
-        raise InvalidTemplateError('Connect it in Integrations first.', 'issue_tracker')
+        raise InvalidTemplateError(not_available(workspace, t), 'issue_tracker')
     scope = (scope or '').strip()[:200]
     if not scope and NEEDS[t.needs].asks_scope and not t.scopes:
         raise InvalidTemplateError(

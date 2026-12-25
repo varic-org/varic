@@ -7,21 +7,24 @@ import { Box, Button, Checkbox, Flex, OptionSelect, Skeleton, Text, VendorMark }
 import { agentsLocalService } from '../../../services/agentsLocalService'
 import type { AgentScope, AgentSources as Setting, SourceRow } from '../../../services/agentsLocalTypes'
 import { extractError } from '../../../utils/apiError'
+import { limitedHere } from '../../../utils/connectionAccess'
 import { scopeKey } from './agentScope'
 import {
-  ACCESS, CHANGE_NOTE, DATABASE_ACCESS, DATABASE_TAG, EMPTY_BODY, EMPTY_HEADLINE, FAILED, FIX, LATER_OFF, LATER_ON, LATER_TURNED_OFF,
-  READ_NOTE, WRITE_NOTE, accessOf, includeLater, problemLine, setAccess, sourcesHref, tick, ticked,
+  ACCESS, DATABASE_ACCESS, DATABASE_TAG, EMPTY_BODY, EMPTY_HEADLINE, FAILED, FIX, LATER_OFF, LATER_ON, LATER_TURNED_OFF,
+  READ_NOTE, WRITE_NOTE, accessOf, includeLater, problemLine, quietLine, setAccess, sourcesHref, tick, ticked,
 } from './sourceAccess'
 import type { Access } from './sourceAccess'
 
 interface Props {
   scope: AgentScope
+  /** An existing agent: its card also lists the sources it holds that this person can't use. */
+  agentId?: number
   value: Setting
   disabled: boolean
   onChange: (value: Setting) => void
 }
 
-export function AgentSources({ scope, value, disabled, onChange }: Props) {
+export function AgentSources({ scope, agentId, value, disabled, onChange }: Props) {
   const navigate = useNavigate()
   const [rows, setRows] = useState<SourceRow[] | null>(null)
   const [failed, setFailed] = useState('')
@@ -32,11 +35,11 @@ export function AgentSources({ scope, value, disabled, onChange }: Props) {
     let live = true
     setRows(null)
     setFailed('')
-    agentsLocalService.sources(scope)
+    agentsLocalService.sources(scope, agentId)
       .then(rs => { if (live) setRows(rs) })
       .catch(err => { if (live) { setRows([]); setFailed(extractError(err, FAILED)) } })
     return () => { live = false }
-  }, [where])
+  }, [where, agentId])
 
   if (failed) return <Text px="16px" py="12px" fontSize="12.5px" color="danger.solid" role="alert">{failed}</Text>
   if (rows === null) {
@@ -66,7 +69,9 @@ export function AgentSources({ scope, value, disabled, onChange }: Props) {
         const on = ticked(value, id)
         const access = r.database ? 'read' : accessOf(value, id)
         const problem = r.problem
-        const line = problem || (on && access === 'change') ? `agent-source-${id}` : undefined
+        const through = limitedHere(r.through_agent)
+        const quiet = quietLine(on && access === 'change', limitedHere(r.limited), limitedHere(r.agent_given), through)
+        const line = problem || quiet ? `agent-source-${id}` : undefined
         return <Box key={id} px="16px" py="6px">
           <Flex align="center" gap="10px">
             <Box flex="1" minW="0">
@@ -84,7 +89,7 @@ export function AgentSources({ scope, value, disabled, onChange }: Props) {
             <Box w="140px" flexShrink={0}>
               {r.database
                 ? <Text px="10px" fontSize="12.5px" color="fg.muted" aria-label={`${r.name} access: ${DATABASE_ACCESS}`}>{DATABASE_ACCESS}</Text>
-                : <OptionSelect size="sm" aria-label={`${r.name} access`} items={ACCESS} value={access} disabled={disabled || !on}
+                : <OptionSelect size="sm" aria-label={`${r.name} access`} items={ACCESS} value={access} disabled={disabled || !on || through}
                   onValueChange={v => onChange(setAccess(value, id, v as Access))} />}
             </Box>
           </Flex>
@@ -94,7 +99,7 @@ export function AgentSources({ scope, value, disabled, onChange }: Props) {
               <Button variant="link" size="sm" fontSize="12.5px" color="warning.solid" onClick={() => navigate(sourcesHref(Number(r.id)))}>
                 {FIX} ›</Button>
             </Flex>
-            : line && <Text id={line} ml="26px" fontSize="12px" color="fg.muted">{CHANGE_NOTE}</Text>}
+            : quiet && <Text id={line} ml="26px" fontSize="12px" color="fg.muted">{quiet}</Text>}
         </Box>
       })}
     </Box>

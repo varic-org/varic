@@ -19,6 +19,8 @@ import { stamp } from '../triggerPresentation'
 import { compact, cost } from '../UsageView/format'
 import { modelIdLabel } from '../../../../components/ModelPicker/gateway'
 import { StatusChip, StopButton } from '../threadParts'
+import { HiddenNote } from '../../../../components/HiddenNote'
+import { hiddenSentence, isHidden } from '../../../../utils/connectionAccess'
 
 const LABEL = { fontSize: '11px', fontWeight: 600, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'fg.muted' } as const
 const WELL = { bg: 'bg.subtle', borderRadius: '10px', px: '14px', py: '12px', fontSize: '14px', lineHeight: '1.55' } as const
@@ -43,9 +45,10 @@ interface RunDetailProps {
 export function RunDetail({ agent, turn, row, onBack, onChat, onSettled, onCancel, onRetry, onRetryWith }: RunDetailProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [turn.id])
-  const { turn: settled, steps, live, error } = useTurnSteps(turn.id, () => { if (isActive(turn.status)) onSettled() })
+  const { turn: settled, steps, live, error, hiddenBy } = useTurnSteps(turn.id, () => { if (isActive(turn.status)) onSettled() })
   const current = settled ?? turn
   const active = isActive(current.status)
+  const shut = isHidden(current) ? current.hidden_by! : hiddenBy
   const work = pairSteps(steps, current.final_text)
   const tone = row.status === 'failed' ? 'failed' : row.status === 'queued' ? 'queued' : row.status === 'running' ? 'working' : row.status === 'cancelled' ? 'stopped' : 'done'
   const model = current.usage?.model || current.settings?.model
@@ -74,7 +77,11 @@ export function RunDetail({ agent, turn, row, onBack, onChat, onSettled, onCance
       <Flex direction="column" gap="1px">{work.map(({ step, result, next }) => <StepRow key={step.id} step={step} result={result} next={next} working={active} />)}</Flex>
     </Part>}
     <ApprovalCards steps={steps} active={active} />
-    {current.status === 'failed' && <TurnFailure agent={agent} turn={current} steps={steps} onRetry={() => onRetry(current.id)} onRetryWith={m => onRetryWith(current, m)} />}
+    {shut.length > 0 && <Part label="Output">
+      <HiddenNote sentence={hiddenSentence(shut, active && current.waiting ? 'waiting' : 'reply')} live={active} />
+      {current.status === 'failed' && <Button size="sm" variant="outline" mt="8px" onClick={() => onRetry(current.id)}>Retry</Button>}
+    </Part>}
+    {current.status === 'failed' && !shut.length && <TurnFailure agent={agent} turn={current} steps={steps} onRetry={() => onRetry(current.id)} onRetryWith={m => onRetryWith(current, m)} />}
     {answer && <Part label="Output">
       <Box {...WELL} aria-live={active ? 'polite' : undefined}><AnswerMarkdown>{answer}</AnswerMarkdown></Box>
       {!active && <Flex mt="6px" color="fg.muted"><CopyButton text={answer} label="Copy answer" /></Flex>}

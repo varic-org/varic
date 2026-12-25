@@ -31,6 +31,10 @@ class Connection(TimestampedModel):
     placed in a workflow. The API exposes only which secret keys are *set*.
     """
 
+    class Access(models.TextChoices):
+        EVERYONE = 'everyone', 'Everyone'
+        RESTRICTED = 'restricted', 'Restricted'
+
     owner = models.ForeignKey(
         'auth.User', on_delete=models.CASCADE, related_name='agent_connections'
     )
@@ -71,6 +75,11 @@ class Connection(TimestampedModel):
     #: Turning off is not removing. Remove destroys the secret; this keeps the address, the
     #: config and the encrypted bytes, and `credentials_core.resolve` refuses to spend the row.
     enabled = models.BooleanField(default=True)
+    #: Who may use it: every active member, or only the workspace's owners and admins and the
+    #: members it is granted to (`ConnectionGrant`). Read through `connection_scope.usable`.
+    access = models.CharField(
+        max_length=12, choices=Access.choices, default=Access.EVERYONE, db_default=Access.EVERYONE
+    )
     #: Slack's own app (Socket Mode): when its listener last said it was connected, and why it
     #: is not, as `devtools.agents_socket` records them. Columns, not `public_config`, so the
     #: listener's heartbeat never races a form save of the row.

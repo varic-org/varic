@@ -48,6 +48,9 @@ export interface MultiSelectItem {
   /** Drawn back, because the thing this row names is switched off somewhere else. It is
    *  still choosable: the caller decides what an off-but-chosen row means. */
   dimmed?: boolean
+  /** Chosen, and not this reader's to unchoose: its chip has no remove control and no
+   *  change of the selection, by pointer or key, drops it. */
+  locked?: boolean
 }
 
 export interface MultiSelectProps {
@@ -107,6 +110,8 @@ export function MultiSelect({
   // IN THE LIST'S ORDER, not the order they were ticked: the trigger and the list read the
   // same way, so finding what is chosen never means scanning twice.
   const chosen = items.filter(i => value.includes(i.value))
+  const held = chosen.filter(i => i.locked).map(i => i.value)
+  const change = (next: string[]) => onValueChange([...next, ...held.filter(v => !next.includes(v))])
   const chips = chosen.slice(0, maxChips)
   const extra = chosen.length - chips.length
 
@@ -115,7 +120,7 @@ export function MultiSelect({
       multiple
       collection={collection}
       value={value}
-      onValueChange={d => onValueChange(d.value)}
+      onValueChange={d => change(d.value)}
       disabled={disabled}
       invalid={invalid}
       positioning={container ? { strategy: 'fixed' } : undefined}
@@ -193,14 +198,14 @@ export function MultiSelect({
             >
               {c.label}
             </chakra.span>
-            <chakra.button
+            {c.locked ? <chakra.span w="5px" /> : <chakra.button
               type="button"
               data-chip-remove=""
               aria-label={`Remove ${c.label}`}
               disabled={disabled}
               onClick={(e: { stopPropagation: () => void }) => {
                 e.stopPropagation()
-                onValueChange(value.filter(v => v !== c.value))
+                change(value.filter(v => v !== c.value))
               }}
               display="inline-flex"
               alignItems="center"
@@ -215,7 +220,7 @@ export function MultiSelect({
               _hover={{ bg: 'bg.hover', color: 'fg.default' }}
             >
               <X size={11} />
-            </chakra.button>
+            </chakra.button>}
           </chakra.span>
         ))}
         {extra > 0 ? (

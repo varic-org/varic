@@ -11,6 +11,8 @@ import { AnswerMarkdown } from './AnswerMarkdown'
 import { MarkdownLink } from '../../../design-system/components/MarkdownLink'
 import { SourcesNotice } from './SourcesNotice'
 import { DownloadRow } from './DownloadRow'
+import { HiddenNote } from '../../../components/HiddenNote'
+import { hiddenSentence, isHidden } from '../../../utils/connectionAccess'
 
 // ─── Message bubble ───────────────────────────────────────────────────────────
 
@@ -144,6 +146,10 @@ export const MessageBubble = React.memo(function MessageBubble({ msg, onRetry }:
   }
 
   const isUser = msg.role === 'user'
+  // A teammate reading a shared chat: the answer's place holds one sentence and nothing else.
+  if (!isUser && isHidden(msg)) {
+    return <Flex justify="flex-start" mb="24px" borderLeft="3px solid transparent"><HiddenNote sentence={hiddenSentence(msg.hidden_by!, 'answer')} /></Flex>
+  }
 
   return (
     <Flex

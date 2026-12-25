@@ -75,6 +75,9 @@ export interface MessageOut {
   sources?: DoneFrameSources | null
   /** A question whose reply the person stopped: no reply was written for it. */
   stopped?: boolean
+  /** Read by someone other than its author: the limited connections it used that the reader
+   *  may not use. Then `content` is blank. */
+  hidden_by?: string[]
 }
 
 export interface CompactionPoint {

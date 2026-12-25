@@ -59,8 +59,8 @@ class DraftCase(AgentCase):
             mock.patch('devtools.agents_github.listed', lambda ctx: {'connected': True, 'repos': [
                 {'full_name': 'o/r', 'private': True}, {'full_name': 'o/web', 'private': False}]}),
             mock.patch('devtools.agents_slack.connection', lambda p, w: object() if self.slack else None),
-            mock.patch('devtools.agents_sources.rows', lambda p, w: SOURCES),
-            mock.patch('devtools.agents_sources.validate', lambda agent, value: value),
+            mock.patch('devtools.agents_sources.rows', lambda p, w, actor: SOURCES),
+            mock.patch('devtools.agents_sources.validate', lambda agent, value, saver: value),
         ]  # fmt: skip
         for p in self.patches:
             p.start()

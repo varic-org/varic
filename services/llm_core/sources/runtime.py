@@ -103,8 +103,9 @@ def _chat_withholds(spec):
 class Server:
     """One dialled source: its name, its session, and the tools it declared."""
 
-    def __init__(self, name, session, tools, description='', vet=None, engine=''):
+    def __init__(self, name, session, tools, description='', vet=None, engine='', id=None):
         self.name = name
+        self.id = id  # the connection row it was dialled from; None for a built-in one
         self.engine = engine  # a hosted server's database ('MongoDB'), else '' (`facts.brief`)
         self.vet = vet  # hosted only: (args, read_only) -> refusal | None, e.g. a writing pipeline
         self.description = description or name
@@ -146,6 +147,7 @@ class SourcesRuntime:
         self._closed = False
         self._lock = threading.Lock()
         self._index = {}
+        self.dialled = {}  # {connection id: None} of the servers called, first call first
         pairs = [(s, t) for s in self._servers for t in s.raw]
         names = dedupe([namespaced(s.name, t['name']) for s, t in pairs])
         for wire, (server, tool) in zip(names, pairs, strict=True):
@@ -170,16 +172,9 @@ class SourcesRuntime:
             server.tools = keep
         if self._withheld:
             reasons = sorted(set(self._withheld.values()))
-            self._emit(
-                {
-                    'kind': 'tools_withdrawn',
-                    'tools': list(self._withheld),
-                    'note': 'not offered: this turn is read-only and the server marks '
-                    'them destructive'
-                    if reasons == [WITHHELD]
-                    else f'not offered: {"; ".join(reasons)}',
-                }
-            )
+            note = ('not offered: this turn is read-only and the server marks them destructive'
+                    if reasons == [WITHHELD] else f'not offered: {"; ".join(reasons)}')  # fmt: skip
+            self._emit({'kind': 'tools_withdrawn', 'tools': list(self._withheld), 'note': note})
 
     def __enter__(self):
         return self
@@ -344,6 +339,7 @@ class SourcesRuntime:
                         'error': f'refused — {why}'})  # fmt: skip
             return _refused(f'{name} was refused — {why}.')
         at = self._budget.record(server.name, tool)
+        self.dialled[server.id] = None  # by row: what the answer read, whatever it is called later
         row = {'kind': 'tool', 'tool': name, 'source': server.name, 'args': _summary(args)}
         return server, tool, args, row, at
 

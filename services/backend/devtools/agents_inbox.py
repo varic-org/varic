@@ -172,11 +172,14 @@ def lead(turn: AgentTurn) -> str:
     return HEAD.format(n=n) if n > 1 else ''
 
 
-def note(agent: Agent, session: int, prompt: str, answer: str, origin: str, settings: dict):
-    """A finished turn written into a chat with no run of its own: a job's report."""
+def note(agent: Agent, session: int, prompt: str, answer: str, origin: str, settings: dict,
+         used_sources=()):  # fmt: skip
+    """A finished turn written into a chat with no run of its own: a job's report, carrying what
+    its run dialled."""
     return AgentTurn.objects.create(agent=agent, session=session, source='trigger', prompt=prompt,
                                     final_text=answer, status=AgentTurn.Status.DONE, origin=origin,
-                                    settings=settings, ended_at=timezone.now())  # fmt: skip
+                                    settings=settings, ended_at=timezone.now(),
+                                    used_sources=list(used_sources))  # fmt: skip
 
 
 def resolve(event: AgentEvent) -> int:
@@ -341,12 +344,13 @@ def _turn(agent: Agent, session: int, batch: list[AgentEvent]) -> AgentTurn:
 
 
 def _alike(e: AgentEvent):
-    """What must match for events to share a run; None for one that runs alone."""
+    """What must match for events to share a run; None for one that runs alone. The sender is
+    part of it: a run reads its sources as one person (`agents_sources.actor_of`)."""
     r = e.run
     if r.get('job') or r.get('review') or e.payload.get('files') or e.source in ALONE:
         return None
     return (e.source, bool(r.get('reply_to')), bool(e.payload.get('quiet')), r.get('approvals', ''),
-            json.dumps(r.get('settings'), sort_keys=True))  # fmt: skip
+            json.dumps(r.get('settings'), sort_keys=True), e.sent_by_id)  # fmt: skip
 
 
 def _folds(e: AgentEvent, active: AgentTurn | None) -> bool:
@@ -361,6 +365,8 @@ def _folds(e: AgentEvent, active: AgentTurn | None) -> bool:
             e.status = Status.FAILED
         return ok
     if not live or e.run.get('steer') != active.id:
+        return False
+    if active.sent_by_id not in (None, e.sent_by_id):  # another person's run: it waits as theirs
         return False
     provider = agents_login.pick(execution.of_agent(active.agent), active.agent.provider)
     return bool(provider) and harness_for(provider) == 'pi'

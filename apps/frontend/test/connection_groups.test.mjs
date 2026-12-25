@@ -52,12 +52,21 @@ async function load(rel, name, edits = []) {
 }
 
 const { file: IS_SOURCE } = await load('../src/utils/isSource.ts', 'isSource.mjs')
+// Whether this person may use a row has ONE reader, pinned the same way as the predicate.
+const { file: HOST } = await load('../src/utils/runnerStatus.ts', 'runnerStatus.mjs')
+const { file: ACCESS } = await load('../src/utils/connectionAccess.ts', 'connectionAccess.mjs', [['./runnerStatus', HOST]])
 const { mod: G } = await load('../src/pages/DevToolsPage/IntegrationsTab/groups.ts', 'groups.mjs', [
   ['./catalog', CATALOG],
   ['../../../utils/isSource', IS_SOURCE],
+  ['../../../utils/connectionAccess', ACCESS],
+])
+const { file: LIMITED } = await load('../src/pages/DevToolsPage/WorkflowsTab/limited.ts', 'limited.mjs', [
+  ['../../../utils/connectionAccess', ACCESS],
 ])
 const { mod: M } = await load('../src/pages/DevToolsPage/WorkflowsTab/sourcesMode.ts', 'sourcesMode.mjs', [
   ['../../../utils/isSource', IS_SOURCE],
+  ['../../../utils/connectionAccess', ACCESS],
+  ['./limited', LIMITED],
 ])
 const C = await import(CATALOG)
 
@@ -267,4 +276,21 @@ test('until the catalog has answered, a database row is supported — never a fl
   for (const engine of ['mysql', 'sqlite', 'cockroach']) {
     assert.equal(G.isSupported(row({ integration: 'database', public_config: { engine } }), null), true, engine)
   }
+})
+
+// ── a row closed to its reader ───────────────────────────────────────────────
+
+test('a row this person may not use is filed by its served kind: it has no address left', () => {
+  const closed = (over) => row({ can_use: false, access: 'restricted', ...over })
+  assert.equal(G.groupOf(closed({ integration: 'http', kind: 'source', public_config: { preset: 'sentry' } })), 'sources')
+  assert.equal(G.groupOf(closed({ integration: 'database', kind: 'database', public_config: { engine: 'postgres' } })), 'data')
+  // A database a server Varic runs reaches (MongoDB) stays under Databases for everyone.
+  assert.equal(G.groupOf(closed({ integration: 'mongodb', kind: 'database', public_config: { hosted: 'mongodb' } })), 'data')
+})
+
+test('a limited row this person CAN use is grouped exactly as an open one', () => {
+  const mine = { can_use: true, access: 'restricted' }
+  assert.equal(G.groupOf(row({ ...mine, integration: 'http', kind: 'source', public_config: { url: 'https://x.test/mcp' } })), 'sources')
+  assert.equal(G.groupOf(row({ ...mine, integration: 'database', kind: 'database', public_config: { engine: 'postgres' } })), 'data')
+  assert.equal(G.groupOf(row({ integration: 'github', kind: '' })), 'varic')
 })

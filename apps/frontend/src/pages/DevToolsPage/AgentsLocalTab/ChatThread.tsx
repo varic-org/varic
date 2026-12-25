@@ -16,6 +16,8 @@ import { ApprovalCards } from './ApprovalCards'
 import { Bubble, Reply, StatusChip, UserMessage } from './threadParts'
 import { EFFORTS, permissionLabel } from './agentOptions'
 import { modelIdLabel } from '../../../components/ModelPicker/gateway'
+import { HiddenNote } from '../../../components/HiddenNote'
+import { hiddenSentence, isHidden } from '../../../utils/connectionAccess'
 
 const tokens = (n = 0) => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)
 const usageLabel = ({ input = 0, cached = 0, output = 0, cost = 0 }: NonNullable<AgentTurn['usage']>) =>
@@ -46,11 +48,14 @@ function Fold({ open, onClick, children }: { open: boolean; onClick: () => void;
 }
 
 export function TurnBlock({ agent, readOnly, onRetryWith, turn, onSettled, onRetry, onTrigger, superseded, after }: TurnBlockProps) {
-  const { turn: settled, steps, live, error } = useTurnSteps(turn.id, () => { if (isActive(turn.status)) onSettled() })
+  const { turn: settled, steps, live, error, hiddenBy } = useTurnSteps(turn.id, () => { if (isActive(turn.status)) onSettled() })
   const current = settled ?? turn
   const active = isActive(current.status)
   const failed = current.status === 'failed'
-  const asks = active && pendingApprovals(steps).length > 0
+  // Hidden from this reader: steps are [] and the answer blank, so status says what it does.
+  const shut = isHidden(current) ? current.hidden_by! : hiddenBy
+  const hide = shut.length > 0
+  const asks = active && (hide ? !!current.waiting : pendingApprovals(steps).length > 0)
   const [open, setOpen] = useState(active)
   const [earlier, setEarlier] = useState(false)
   useEffect(() => { setOpen(active) }, [active])
@@ -60,7 +65,8 @@ export function TurnBlock({ agent, readOnly, onRetryWith, turn, onSettled, onRet
   const replied = !!current.reply_to && Object.keys(current.reply_to).length > 0
   const said = (current.final_text ?? '').trim()
   const silent = !said || /^NOTHING\b/i.test(said)
-  const meta = active ? `${took} · step ${tools + 1}` : failed ? `stopped after ${took} · at step ${tools}`
+  const meta = hide ? (failed ? `stopped after ${took}` : [took, !active && replied && 'replied in Slack thread'].filter(Boolean).join(' · '))
+    : active ? `${took} · step ${tools + 1}` : failed ? `stopped after ${took} · at step ${tools}`
     : [took, replied && (silent ? 'said nothing in Slack' : 'replied in Slack thread')].filter(Boolean).join(' · ')
   const hidden = active && !earlier && work.length > RECENT + 1 ? work.length - RECENT : 0
   // Whose model id this is: the provider the turn ran on, or the agent's while it has not run yet.
@@ -84,7 +90,10 @@ export function TurnBlock({ agent, readOnly, onRetryWith, turn, onSettled, onRet
         {hidden > 0 && <Fold open={false} onClick={() => setEarlier(true)}>{`${hidden} earlier steps`}</Fold>}
         {work.slice(hidden).map(({ step, result, next }) => <StepRow key={step.id} step={step} result={result} next={next} working={active} />)}
       </Flex>}
-      {failed && !readOnly && <TurnFailure agent={agent} turn={current} steps={steps} superseded={superseded} onRetry={() => onRetry(current.id)} onRetryWith={m => onRetryWith(current, m)} />}
+      {hide && <HiddenNote sentence={hiddenSentence(shut, asks ? 'waiting' : 'reply')} live={active} />}
+      {hide && failed && !readOnly && !superseded && <Button size="sm" variant="outline" mt="4px" alignSelf="flex-start"
+        onClick={() => onRetry(current.id)}>Retry</Button>}
+      {failed && !readOnly && !hide && <TurnFailure agent={agent} turn={current} steps={steps} superseded={superseded} onRetry={() => onRetry(current.id)} onRetryWith={m => onRetryWith(current, m)} />}
       {readOnly && failed && current.error && <Text color="danger.solid" fontSize="13px">{current.error}</Text>}
       {isActive(current.status) && live && <Box fontSize="14px" lineHeight="1.6" aria-live="polite">
         <AnswerMarkdown>{live}</AnswerMarkdown>

@@ -14,9 +14,11 @@ reaches the real call site.
 
 from ninja.errors import HttpError
 
+from . import workflow_seen
 from .api_workflow_ns import aw
 from .models import WorkflowDefinition, WorkflowRun
 from .schemas import WorkflowDefIn, WorkflowDefRow
+from .workflow_held import hold
 
 router = aw.router
 
@@ -55,11 +57,13 @@ def _validate_agent_models(nodes):
 def create_definition(request, data: WorkflowDefIn):
     project = aw._get_project(request, data.project_id)
     aw._validate_agent_models(data.nodes)
+    nodes = [n.dict() for n in data.nodes]
+    hold(request.user, project, [], nodes)
     d = WorkflowDefinition.objects.create(
         owner=project.owner,
         project=project,
         name=data.name,
-        nodes=[n.dict() for n in data.nodes],
+        nodes=nodes,
         edges=[e.dict() for e in data.edges],
         is_active=data.is_active,
     )
@@ -85,11 +89,12 @@ def list_definitions(request, project_id: int):
         statuses = recent.setdefault(r.definition_id, [])
         if len(statuses) < 8:
             statuses.append(r.status)
+    pairs = [(r, aw._last_run_summary(r)) for r in latest.values()]
+    last = {r.definition_id: row for (r, _), row in zip(pairs, workflow_seen.run_rows(request.user, pairs), strict=True)}  # fmt: skip
     out = []
     for d in defs:
         row = aw._def_row(d)
-        r = latest.get(d.id)
-        row['last_run'] = aw._last_run_summary(r) if r else None
+        row['last_run'] = last.get(d.id)
         row['recent_statuses'] = list(reversed(recent.get(d.id, [])))
         out.append(row)
     return out
@@ -104,8 +109,10 @@ def get_definition(request, def_id: int):
 def update_definition(request, def_id: int, data: WorkflowDefIn):
     d = aw._owned_def(request, def_id)
     aw._validate_agent_models(data.nodes)
+    nodes = [n.dict() for n in data.nodes]
+    hold(request.user, d.project, d.nodes, nodes)
     d.name = data.name
-    d.nodes = [n.dict() for n in data.nodes]
+    d.nodes = nodes
     d.edges = [e.dict() for e in data.edges]
     d.is_active = data.is_active
     d.version = d.version + 1  # each save is a new version (provenance for in-flight runs)

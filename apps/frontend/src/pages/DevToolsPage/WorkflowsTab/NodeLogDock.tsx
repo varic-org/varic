@@ -17,6 +17,7 @@ import {
 } from './nodeLogRules'
 import type { FollowAction } from './nodeLogRules'
 import { useNodeTrace } from './useNodeTrace'
+import { isHidden } from '../../../utils/connectionAccess'
 import { NodeLogHeader } from './NodeLogHeader'
 import { NodeLogRow } from './NodeLogRow'
 
@@ -85,7 +86,7 @@ function DockShell({ run, nodeId, nodes, edges, projectId, rightInset, collapsed
   const nodeType = node?.data.kind ?? nr?.node_type ?? ''
   const waits = waitsOn(nodeId, edges, id => nodes.find(n => n.id === id)?.data.label ?? id)
   // A step with nothing to fetch: not reached, skipped, or a kind whose dock is a sentence.
-  const structural = !nr || nr.status === 'pending' || nr.status === 'skipped' || NO_TRACE_TYPES.has(nr.node_type)
+  const structural = !nr || nr.status === 'pending' || nr.status === 'skipped' || NO_TRACE_TYPES.has(nr.node_type) || isHidden(nr)
   const live = nr?.status === 'running'
   const { events, loading, error } = useNodeTrace(run.id, nodeId, { open: !collapsed && !structural, live, projectId })
   const lines = useMemo(() => logLines(events, { live }), [events, live])

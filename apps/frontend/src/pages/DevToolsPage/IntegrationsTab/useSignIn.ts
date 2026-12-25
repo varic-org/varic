@@ -9,6 +9,7 @@ import type { CatalogPreset } from '../../../services/integrationsCatalogTypes'
 import { failureText } from './install'
 import { POLL_MS, WAIT_MS, settledToast, shownOf, signInReturn, vendorOf } from './signIn'
 import type { Shown, SignInStatus } from './signIn'
+import { rowGone } from './rowGone'
 
 /** The desktop app sends the vendor's page to the system browser, where the person's own
  *  sign-ins live; a browser opens a tab. */
@@ -110,15 +111,15 @@ export function useSignInRow(row: Connection, presets: CatalogPreset[] | null, o
       const got = await openSignIn(null, { conn_id: row.id })
       if (got.authorize_url) setStatus(s => (s ? { ...s, state: 'waiting', error_code: '' } : s))
       await refresh()
-    } catch {
-      toaster.create({ description: `Couldn’t start signing in to ${vendor}. Try again.` })
+    } catch (e) {
+      if (!rowGone(e, row.name, onSettled)) toaster.create({ description: `Couldn’t start signing in to ${vendor}. Try again.` })
     } finally {
       setBusy(false)
     }
   }
   const act = (call: (id: number) => Promise<SignInStatus>, failed: string) => async () => {
     setBusy(true)
-    try { setStatus(await call(row.id)); setTimedOut(false); since.current = null; onSettled() } catch { toaster.create({ description: failed }) } finally { setBusy(false) }
+    try { setStatus(await call(row.id)); setTimedOut(false); since.current = null; onSettled() } catch (e) { if (!rowGone(e, row.name, onSettled)) toaster.create({ description: failed }) } finally { setBusy(false) }
   }
   const cancel = act(connectionService.signInCancel, `Couldn’t cancel signing in to ${vendor}. Try again.`)
   const disconnect = act(connectionService.signOut, `Couldn’t disconnect ${row.name}. It is unchanged — try again.`)

@@ -29,7 +29,7 @@ def _context_from_done_nodes(run: WorkflowRun) -> dict:
     return context
 
 
-def open_run(*, resume, owner, project, definition, nodes, edges, trigger_payload):
+def open_run(*, resume, owner, project, definition, nodes, edges, trigger_payload, started_by=None):
     """Return (run, nodes, edges, context) ready for the graph walk.
 
     `nodes` comes back None when a RESUME lost a race — a cancel landed after the
@@ -40,6 +40,7 @@ def open_run(*, resume, owner, project, definition, nodes, edges, trigger_payloa
         trigger_payload = dict(trigger_payload or {})
         run = WorkflowRun.objects.create(
             owner=owner,
+            started_by=started_by,
             project=project,
             definition=definition,
             spec={'nodes': list(nodes or []), 'edges': list(edges or [])},

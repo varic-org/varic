@@ -20,6 +20,7 @@ from devtools import (
     agents_socket,
 )
 from devtools.agents_slack_text import code
+from devtools.connection_scope import SYSTEM
 from devtools.models import AgentEvent, AgentTurn
 from devtools.tests import slack_app_posts as posts
 from devtools.tests.test_cloud_agents import _bearer
@@ -285,7 +286,7 @@ class ShownTests(AppCase):
     """How the app and the thread show a Slack chat, and a run that waits for a person."""
 
     def title(self):
-        [chat] = agents_chats.sessions(AgentTurn.objects.get().agent)
+        [chat] = agents_chats.sessions(AgentTurn.objects.get().agent, actor=SYSTEM)
         return chat['title']
 
     def test_a_search_shows_the_line_with_the_word_not_the_history_around_it(self):
@@ -293,9 +294,9 @@ class ShownTests(AppCase):
         self.trigger('match', words=['cannot read properties'])
         self.posted(posts.SENTRY)
         agent = AgentTurn.objects.get().agent
-        [by_title] = agents_chats.sessions(agent, 'sentry')
+        [by_title] = agents_chats.sessions(agent, 'sentry', actor=SYSTEM)
         self.assertEqual(by_title['match'], by_title['title'])
-        [by_history] = agents_chats.sessions(agent, 'older message')
+        [by_history] = agents_chats.sessions(agent, 'older message', actor=SYSTEM)
         self.assertIn('an older message', by_history['match'])
         self.assertNotIn('\n', by_history['match'])
 
@@ -321,7 +322,7 @@ class ShownTests(AppCase):
         agent = turn.agent
 
         def shown():
-            [chat] = agents_chats.sessions(agent)
+            [chat] = agents_chats.sessions(agent, actor=SYSTEM)
             out = agents.agent_out(agent)
             return out['working'], out['waiting'], out['last_turn']['waiting'], chat['waiting']
 

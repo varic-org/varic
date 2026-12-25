@@ -3,7 +3,8 @@ import { Box, Button, Flex, Text } from '@varic/ui'
 import { Shield } from '@varic/ui/icons'
 import { agentsLocalService as service } from '../../../services/agentsLocalService'
 import type { AgentStep } from '../../../services/agentsLocalTypes'
-import { extractError } from '../../../utils/apiError'
+import { extractError, statusOf } from '../../../utils/apiError'
+import { HIDDEN } from '../../../utils/connectionAccess'
 import { alwaysWords, askWords, exactText } from './approvalWords'
 import { pendingApprovals } from './turnPresentation'
 
@@ -21,7 +22,8 @@ export function ApprovalCards({ steps, active }: { steps: AgentStep[]; active: b
     setBusy(id)
     setError('')
     service.answerApproval(id, decision, always).then(() => setSent(v => ({ ...v, [id]: decision })))
-      .catch(e => setError(extractError(e, 'Could not send the answer.'))).finally(() => setBusy(''))
+      .catch(e => setError(statusOf(e) === 404 ? HIDDEN.approvalGone : extractError(e, 'Could not send the answer.')))
+      .finally(() => setBusy(''))
   }
   return <Flex direction="column" gap="8px">
     {asks.map(a => { const said = askWords(a.tool, a.text, a.why); return <Box key={a.id} p="12px 14px" borderWidth="1px" borderColor="warning.solid/40" bg="warning.subtle" color="fg.default" borderRadius="10px"

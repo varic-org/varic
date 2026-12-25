@@ -128,7 +128,7 @@ def _turn(request, data, project, workspace):
     # minted, a message stored or a source dialled.
     # Other projects ticked there (`project-<id>`, `chat_projects`) split off first.
     ticked, connection_ids = chat_projects.ticked(request.user, workspace, project, data.sources)
-    sources_selected = chat_sources.selection(project, connection_ids, **where)
+    sources_selected = chat_sources.selection(project, connection_ids, **where, actor=request.user)
     # The conversation keeps what the person CHOSE: '' (the default) is resolved per turn, so
     # the chat follows a later change of the project's AI. What ran is on each message
     # (`model_used`).
@@ -233,12 +233,15 @@ def _turn(request, data, project, workspace):
         # local twin (`orchestrator/chat_turn.done_frame`) omits the key on that second
         # case, and a cloud project with no connections must not be the one plane that
         # tells people they consulted nothing they never had.
-        sources_account = {'used': []} if chat_sources.has_any(project, **where) else None
+        has_sources = chat_sources.has_any(project, **where, actor=request.user)
+        sources_account = {'used': []} if has_sources else None
         # The project's connected DATABASES for this turn (Phase 3, D2a): what
         # `query_database` may read, and the log of what it read, which is what lets the
         # done frame say a number came out of one. Built before the runtime because the
         # brief carries both halves and one function has to know both.
-        databases = chat_sources.databases_for(project, sources_selected, **where)
+        databases = chat_sources.databases_for(
+            project, sources_selected, **where, actor=request.user
+        )
         # THE FILES THIS TURN MAY HAND BACK (Phase 4, D3a). Built before the loop and
         # stored after the message, because `write_output` buffers and the row the bytes are
         # stamped to does not exist until the answer is persisted.
@@ -256,6 +259,7 @@ def _turn(request, data, project, workspace):
                 database=databases,
                 outputs=outputs,
                 **where,
+                actor=request.user,
             )
             # The brief is DERIVED from the dialled runtime, never hand-built: the model is
             # told what it may ask, what it may not and why, and which tools were withheld
@@ -397,6 +401,7 @@ def _turn(request, data, project, workspace):
             # The account rides the ROW as well as the frame: the frame is gone after a
             # refresh, and the conversation's selection cannot stand in for it (R410).
             sources=sources_account,
+            used_sources=chat_sources.stamp(conversation, runtime, databases),
         )
         # The turn's own FILES, now that there is a message row to stamp them to. It
         # rewrites the account on the row, so the download survives a reload exactly as the

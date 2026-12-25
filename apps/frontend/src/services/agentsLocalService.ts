@@ -52,9 +52,9 @@ export const agentsLocalService = {
     api.post(`/api/agents/${id}/learn/`, { what }).then(r => r.data),
   templates: (scope: AgentScope): Promise<AgentTemplate[]> =>
     api.get('/api/agents/templates/', { params: scope }).then(r => r.data),
-  /** The sources an agent there may tick. */
-  sources: (scope: AgentScope): Promise<SourceRow[]> =>
-    api.get('/api/agents/sources/', { params: scope }).then(r => r.data),
+  /** The sources an agent there may tick; with `agentId`, also the ones that agent holds. */
+  sources: (scope: AgentScope, agentId?: number): Promise<SourceRow[]> =>
+    api.get('/api/agents/sources/', { params: { ...scope, agent_id: agentId } }).then(r => r.data),
   githubRepos: (scope: AgentScope): Promise<AgentGithubRepos> =>
     api.get('/api/agents/github-repos/', { params: scope }).then(r => r.data),
   createFromTemplate: (body: TemplateCreateBody): Promise<TemplateCreated> =>

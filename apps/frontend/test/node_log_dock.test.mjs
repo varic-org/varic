@@ -35,7 +35,9 @@ compile('nodeLogFormat', s => s.replace("'../ChatTab/messages'", "'./messages.mj
 const { bundleTo } = await import('../test-support/ts_bundle.mjs')
 bundleTo(join(here, '../src/components/ModelPicker/gateway.ts'), join(out, 'gateway.mjs'))
 compile('sourceReasons')
-compile('nodeLogRows', s => s.replace("'./nodeLogFormat'", "'./nodeLogFormat.mjs'").replace("'./sourceReasons'", "'./sourceReasons.mjs'").replace("'../../../components/ModelPicker/gateway'", "'./gateway.mjs'"))
+bundleTo(join(here, '../src/utils/connectionAccess.ts'), join(out, 'connectionAccess.mjs'))
+compile('nodeLogRows', s => s.replace("'./nodeLogFormat'", "'./nodeLogFormat.mjs'").replace("'./sourceReasons'", "'./sourceReasons.mjs'").replace("'../../../components/ModelPicker/gateway'", "'./gateway.mjs'")
+  .replace("'../../../utils/connectionAccess'", "'./connectionAccess.mjs'"))
 compile('nodeLogRules')
 const R = await import(join(out, 'nodeLogRows.mjs'))
 const D = await import(join(out, 'nodeLogRules.mjs'))
@@ -176,6 +178,11 @@ describe('NodeLogRows', () => {
     { kind: 'sources_used', t: 58, calls: 8, seconds: 58, tools: [] },
     METRICS,
   ]
+  test('which connections a step dialled gets no row', () => {
+    const lines = R.logLines([{ kind: 'sources_dialled', t: 0, connection_ids: [3] }, ...pass1], { live: false })
+    assert.equal(lines.length, 4)
+    assert.ok(lines.every(l => !String(l.message ?? '').includes('sources_dialled')))
+  })
   test('one pass has no divider and every event has a row', () => {
     const lines = R.logLines([...pass1, { kind: 'agent', t: 62, model: 'm', shaped: true, attempts: 1 }], { live: false })
     assert.equal(lines.length, 5)

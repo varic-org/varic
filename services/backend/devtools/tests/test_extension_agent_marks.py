@@ -6,6 +6,7 @@ from unittest import mock
 from django.test import SimpleTestCase, tag
 
 from devtools import agents_chats, agents_issues, agents_tools, branch_naming, tracker_agents
+from devtools.connection_scope import SYSTEM
 from devtools.extension import agent as extension_agent
 from devtools.extension import marks as extension_marks
 from devtools.models import AgentTurn, ExtensionBuild, ExtensionVerdict, Workspace
@@ -187,7 +188,7 @@ class LatePullRequestTests(BuildCase):
 
     def test_a_failed_builds_chat_reads_failed_until_its_pull_request_opens(self):
         build, turn = self.started()
-        self.assertEqual(agents_chats.sessions(turn.agent)[0]['build_failed'], '')
+        self.assertEqual(agents_chats.sessions(turn.agent, actor=SYSTEM)[0]['build_failed'], '')
         self.report(turn, build)
         self.end(turn)
         why = f'Build failed: {extension_agent.NO_PR}'[:120]
@@ -203,7 +204,9 @@ class LatePullRequestTests(BuildCase):
         other = type(self.user).objects.create_user(
             'asha', 'a@example.com', 'pw', first_name='Asha'
         )
-        self.assertEqual(agents_chats.sessions(turn.agent, '', other.pk)[0]['by'], 'me')
+        self.assertEqual(
+            agents_chats.sessions(turn.agent, '', other.pk, actor=SYSTEM)[0]['by'], 'me'
+        )
 
 
 class TitleTests(SimpleTestCase):

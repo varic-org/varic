@@ -201,7 +201,9 @@ def fill_project_tracker(request, project_id: int, payload: IssueTrackerFillIn):
     ws = project.workspace
     t = tracker_for(payload.tracker)
     if ws is None or t is None or t not in trackers.available(ws):
-        raise HttpError(422, 'Connect it in Integrations first.')
+        from agentbuilder.connection_access import NOT_CONNECTED, not_available
+
+        raise HttpError(422, not_available(ws, t) if ws and t else NOT_CONNECTED)
     if trackers.implicit(t):  # only an admin makes it the tracker (Settings)
         raise HttpError(422, 'Only an admin can pick it, in Workspace settings › Branches & PRs.')
     scope = payload.scope.strip()[:200]

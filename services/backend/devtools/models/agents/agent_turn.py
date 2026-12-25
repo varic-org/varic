@@ -51,6 +51,8 @@ class AgentTurn(models.Model):
     #: (`agents_sources_guard`), and when the one running now began (None: none is running).
     source_guard = models.JSONField(default=dict, blank=True)
     source_busy_at = models.DateTimeField(null=True, blank=True)
+    #: Every connection id it dialled, stamped before the dial: who may see what came of it.
+    used_sources = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ['id']

@@ -240,7 +240,7 @@ function WorkflowBuilder({ projectId, isLocal, def, initialView, initialRunId, o
   // A parallel copy: same step, same inputs, same outputs — which is exactly what a
   // fourth review lens is. Placed directly under the original, nudged clear like any
   // other add, so duplicating never re-arranges the graph either (R164).
-  const duplicate = duplicateNode({ nodes, edges, setNodes, setEdges, setSelId })
+  const duplicate = duplicateNode({ nodes, edges, connections, setNodes, setEdges, setSelId })
   const addCtxVal = useMemo<AddCtxVal>(() => ({
     add: addFromNode,
     hasOut: (id: string, handle?: string) => edges.some(e => e.source === id && (handle ? edgeBranch(e) === handle : true)),

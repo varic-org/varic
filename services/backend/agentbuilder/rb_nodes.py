@@ -16,6 +16,7 @@ old `DestExec` passed GREEN on a missing connection or statement (`{'written': F
 
 from integrations.database import nodes as db_nodes
 
+from .agent_sources import DIALLED
 from .contracts import NodeSpec
 from .workflow.executor import NodeFailure
 
@@ -31,11 +32,29 @@ def _infra(message):
     return NodeFailure(message, kind='infra')
 
 
+def connection_id(cid) -> int | None:
+    """The row a step's `connection` names, read one way for its stamp and its resolver."""
+    try:
+        return int(cid)
+    except (TypeError, ValueError):
+        return None
+
+
+def _dialled(ctx):
+    """Stamp the step before it reads, so a failed read still hides its inputs."""
+    if (row_id := connection_id(ctx.config.get('connection'))) is not None:
+        ctx.emit({'kind': DIALLED, 'connection_ids': [row_id]})
+
+
 class QueryExec(db_nodes.QueryExec):
     spec = NodeSpec(type='query')
 
     def __init__(self, conns):
         super().__init__(conns, _infra)  # conns: (connection_id) -> LiveDatabaseBackend
+
+    def run(self, ctx):
+        _dialled(ctx)
+        return super().run(ctx)
 
 
 class DestExec(db_nodes.DestExec):
@@ -47,6 +66,10 @@ class DestExec(db_nodes.DestExec):
 
     def __init__(self, conns):
         super().__init__(conns, _infra)  # conns: (connection_id) -> LiveDatabaseBackend
+
+    def run(self, ctx):
+        _dialled(ctx)
+        return super().run(ctx)
 
 
 class PassthroughExec:

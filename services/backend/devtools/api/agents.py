@@ -1,8 +1,5 @@
-import json
-import time
-
 from django.db import transaction
-from django.http import JsonResponse, StreamingHttpResponse
+from django.http import JsonResponse
 from ninja import Body, Router
 from ninja.errors import HttpError
 
@@ -10,11 +7,11 @@ from .. import (
     agent_usage,
     agents,
     agents_browser,
-    agents_chats,
     agents_inbox,
     agents_inbox_keys,
     agents_login,
     agents_memory,
+    agents_seen,
     agents_sources,
     execution,
     workstream_chat,
@@ -26,10 +23,6 @@ from . import devtools_auth, get_project_or_404
 
 router = Router(auth=devtools_auth)
 
-TICK_S, HEARTBEAT_S = 0.5, 15
-#: How long one stream may hold a server worker (gunicorn runs a few sync ones). Past it the
-#: stream closes and the page polls the turn instead (agentsStream.ts falls back by itself).
-STREAM_S = 20
 BOX_CHECKS = "The project's worker checks this when a turn starts."
 SANDBOX = {'runtime': 'box', 'ready': None, 'message': BOX_CHECKS, 'image': None, 'building': False,
            'error': '', 'declined': False, 'download_mb': 0, 'disk_mb': 0}  # fmt: skip
@@ -60,7 +53,14 @@ def _agent(request, agent_id):
     return found
 
 
-def _turn(request, turn_id):
+def _out(request, agent, seen=None) -> dict:
+    """The agent as this person is sent it: no connection they may not use is named, and its
+    last turn as they may see it."""
+    sources = agents_sources.shown(agent, request.user, seen)
+    return {**agents_seen.agent(request.user, agent, agents.agent_out(agent)), 'sources': sources}
+
+
+def turn_or_404(request, turn_id):
     found = (AgentTurn.objects.select_related('agent__project', 'work')
              .filter(pk=turn_id, agent__in=agents.visible(request.user)).first())  # fmt: skip
     if found is None:
@@ -143,10 +143,13 @@ def _ctx(request, project_id, workspace_id, box_id):
 
 
 @router.get('/sources/')
-def sources(request, project_id: int | None = None, workspace_id: int | None = None):
-    """The connected sources an agent there may tick on its Sources card."""
+def sources(request, project_id: int | None = None, workspace_id: int | None = None,
+            agent_id: int | None = None):  # fmt: skip
+    """The connected sources an agent there may tick on its Sources card; with `agent_id`, that
+    agent's card, which offers what the agent was given too."""
     workspace, project = place(request, project_id, workspace_id)
-    return agents_sources.rows(project, workspace)
+    agent = _agent(request, agent_id) if agent_id is not None else None
+    return agents_sources.rows(project, workspace, request.user, agent)
 
 
 @router.get('/providers/')
@@ -172,12 +175,6 @@ def save_workspace_key(request, project_id: int, data: dict = Body(...)):
 def remove_workspace_key(request, provider: str, project_id: int):
     ws = get_project_or_404(request, project_id).workspace
     return call(ws_keys.remove, request.user, ws, provider)
-
-
-@router.post('/approvals/{approval_id}/')
-def answer_approval(request, approval_id: str, data: dict = Body(...)):
-    call(agents.answer, request.user, approval_id, data.get('decision'), bool(data.get('always')))
-    return {'answered': True}
 
 
 @router.post('/chatgpt/login/')
@@ -209,82 +206,6 @@ def chatgpt_sign_out(request, project_id: int):
     return {'signed_out': True}
 
 
-@router.get('/turns/{turn_id}/')
-def get_turn(request, turn_id: int):
-    return agent_usage.with_builds([agents.turn_out(_turn(request, turn_id))])[0]
-
-
-@router.get('/turns/{turn_id}/steps/')
-def turn_steps(request, turn_id: int, after: int = 0):
-    return agents.steps(_turn(request, turn_id), after)
-
-
-@router.get('/turns/{turn_id}/stream/')
-def turn_stream(request, turn_id: int, after: int = 0):
-    """Server-sent events, as the desktop sends them: new steps, the text being written, and
-    `done` with the settled turn. Held at most STREAM_S; then the page polls."""
-    turn = _turn(request, turn_id)
-
-    def events(after=after):
-        live, quiet, end = None, 0.0, time.monotonic() + STREAM_S
-        while time.monotonic() < end:
-            fresh = AgentTurn.objects.get(pk=turn.pk)
-            page = agents.steps(fresh, after)
-            if page['steps']:
-                after = page['steps'][-1]['seq']
-                yield f'event: steps\ndata: {json.dumps(page)}\n\n'
-                quiet = 0.0
-            if fresh.live != live:
-                live = fresh.live
-                yield f'event: live\ndata: {json.dumps({"text": live})}\n\n'
-            if fresh.status not in agents.ACTIVE:
-                done = agent_usage.with_builds([agents.turn_out(fresh)])[0]
-                yield f'event: done\ndata: {json.dumps(done)}\n\n'
-                return
-            quiet += TICK_S
-            if quiet >= HEARTBEAT_S:
-                yield ': still here\n\n'
-                quiet = 0.0
-            time.sleep(TICK_S)
-
-    response = StreamingHttpResponse(events(), content_type='text/event-stream')
-    response['Cache-Control'] = 'no-cache'
-    response['X-Accel-Buffering'] = 'no'
-    return response
-
-
-@router.post('/turns/{turn_id}/cancel/')
-def cancel_turn(request, turn_id: int):
-    turn = _turn(request, turn_id)
-    agents.cancel(turn)
-    return agents.turn_out(AgentTurn.objects.get(pk=turn.pk))
-
-
-@router.post('/turns/{turn_id}/retry/')
-def retry_turn(request, turn_id: int):
-    return _sent(call(agents.retry, _turn(request, turn_id)))
-
-
-@router.post('/turns/{turn_id}/steer/')
-def steer_turn(request, turn_id: int, data: dict = Body(...)):
-    return call(agents.steer, _turn(request, turn_id), str(data.get('message') or ''))
-
-
-@router.get('/turns/{turn_id}/changes/')
-def turn_changes(request, turn_id: int, path: str):
-    """One file's diff in a chat-built workstream's step: {patch, cut}; a patch too large to
-    keep is '' with `cut`."""
-    return call(workstream_chat.changes, _turn(request, turn_id), path)
-
-
-@router.post('/turns/{turn_id}/revert/', response={202: dict})
-def revert_turn(request, turn_id: int):
-    """Ask the project's box to undo a step's changes. The stream's `build.busy` is 'revert'
-    until it has; the undo is then a new step, or `build.error` says why not."""
-    call(workstream_chat.revert, _turn(request, turn_id), request.user)
-    return 202, {'queued': True}
-
-
 @router.get('/{agent_id}/sessions/{session}/changes/')
 def chat_changes(request, agent_id: int, session: int, path: str = ''):
     """All a chat-built workstream changed so far: {before, after, files, additions, deletions},
@@ -304,7 +225,9 @@ def ship_chat(request, agent_id: int, session: int):
 @router.get('/')
 def list_agents(request, workspace_id: int | None = None):
     found = _listed(request, agents.visible(request.user), workspace_id)
-    return [agents.agent_out(a) for a in found.exclude(template=workstream_chat.TEMPLATE)]
+    found = agents_seen.with_last_used(found.select_related('project', 'workspace'))
+    found, seen = found.prefetch_related('connection_grants'), {}
+    return [_out(request, a, seen) for a in found.exclude(template=workstream_chat.TEMPLATE)]
 
 
 @router.post('/')
@@ -313,12 +236,12 @@ def create_agent(request, data: dict = Body(...)):
     (`project_id`) or on none."""
     workspace, project = place(request, data.get('project_id'), data.get('workspace_id'))
     agent = call(agents.create, request.user, workspace, data, project=project)
-    return agents.agent_out(agent)
+    return _out(request, agent)
 
 
 @router.get('/{int:agent_id}/')
 def get_agent(request, agent_id: int):
-    return agents.agent_out(_agent(request, agent_id))
+    return _out(request, _agent(request, agent_id))
 
 
 @router.get('/{agent_id}/browser/')
@@ -370,7 +293,7 @@ def update_agent(request, agent_id: int, data: dict = Body(...)):
         if 'project_id' in data and data['project_id'] != agent.project_id:
             _, project = place(request, data['project_id'], agent.workspace_id)
             call(agents.move_untouched, agent, project)
-        return agents.agent_out(call(agents.update, agent, data))
+        return _out(request, call(agents.update, agent, data, request.user))
 
 
 @router.delete('/{int:agent_id}/')
@@ -388,7 +311,7 @@ def delete_agent(request, agent_id: int):
 
 @router.get('/{agent_id}/sessions/')
 def list_sessions(request, agent_id: int, q: str = ''):
-    return agents_chats.sessions(_agent(request, agent_id), q, request.user.pk)
+    return agents_seen.sessions(request.user, _agent(request, agent_id), q)
 
 
 @router.patch('/{agent_id}/sessions/{session}/')
@@ -406,17 +329,18 @@ def delete_chat(request, agent_id: int, session: int):
 def list_turns(request, agent_id: int, session: int | None = None, limit: int | None = None,
                before: int | None = None):  # fmt: skip
     """Newest first. `limit` pages it, `before` (a turn id) asks for the turns older than that one."""
-    turns = _agent(request, agent_id).turns.select_related('work').prefetch_related('events').order_by('-id')  # fmt: skip
+    agent = _agent(request, agent_id)
+    turns = agent.turns.select_related('work').prefetch_related('events').order_by('-id')
     if session is not None:
         turns = turns.filter(session=session)
     if before is not None:
         turns = turns.filter(id__lt=before)
     if limit is not None:
         turns = turns[: min(max(limit, 1), 200)]
-    return agent_usage.with_builds([agents.turn_out(t) for t in turns])
+    return agent_usage.with_builds(agents_seen.turns(request.user, agent, turns))
 
 
-def _sent(e) -> dict:
+def sent_out(e) -> dict:
     """`turn_id` is null while the message waits behind its chat's run (GET .../events/)."""
     return {'turn_id': e.turn_id, 'event_id': e.id, 'session': e.session,
             'queued': e.turn_id is None or agents.waits(e.turn)}  # fmt: skip
@@ -426,7 +350,7 @@ def _sent(e) -> dict:
 def send_message(request, agent_id: int, data: dict = Body(...)):
     agent = _agent(request, agent_id)
     key = agents_inbox_keys.app(agent.pk, request.headers.get('Idempotency-Key', ''))
-    return _sent(call(agents_inbox.post, AgentEvent.Source.APP, key=key, agent=agent,
+    return sent_out(call(agents_inbox.post, AgentEvent.Source.APP, key=key, agent=agent,
                       session=data.get('session'), text=data.get('prompt'), by=request.user,
                       settings=data.get('settings'), payload=_zone(data),
                       **({'approvals': data['approvals']} if data.get('approvals') else {})))  # fmt: skip

@@ -10,9 +10,11 @@
 //
 // EVERY WORD ON THIS SCREEN COMES FROM `groups.ts`, the one leaf allowed to name the
 // protocol; this file is on `mcp_word.test.mjs`'s forbidden list and holds no copy of its own.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Box, Button, Flex, Heading, Text } from '@varic/ui'
 import type { Connection } from '../../../services/connectionTypes'
+import { accessHere } from '../../../utils/connectionAccess'
+import { AccessDialog } from './AccessDialog'
 import { DOORS, GROUP_COPY, GROUP_ORDER } from './groups'
 import type { Group } from './groups'
 import { ConnectionsList } from './ConnectionsList'
@@ -43,16 +45,21 @@ export function ConnectionGroups({
   onBrowseSources, onAddDatabase,
 }: ConnectionGroupsProps) {
   const doors = DOORS
+  // Who can use a connection is decided in one dialog, opened from a row's menu. Only where
+  // there is a team to choose from: on this computer no row says or offers anything of it.
+  const [accessFor, setAccessFor] = useState<Connection | null>(null)
+  const showsAccess = accessHere()
+  const handlers: RowHandlers = showsAccess ? { ...list, onAccess: setAccessFor } : list
   // `?section=<group>` (an agent's "Manage sources" names `sources`): the page opens on that group.
   const groups = useRef<Partial<Record<Group, HTMLElement | null>>>({})
   const to = loaded ? identity.section : undefined
   useEffect(() => { if (to) groups.current[to as Group]?.scrollIntoView({ block: 'start' }) }, [to])
   const body = (g: Group) => {
-    if (g === 'varic') return <IdentitySection {...identity} rows={rows.varic} list={list} />
+    if (g === 'varic') return <IdentitySection {...identity} rows={rows.varic} list={handlers} />
     const copy = GROUP_COPY[g]
     return (
       <>
-        <ConnectionsList rows={rows[g]} {...list} />
+        <ConnectionsList rows={rows[g]} {...handlers} />
         {doors[g] === 'door' && loaded && !unavailable && rows[g].length === 0 && (
           <Text textStyle="bodySmall" color="fg.muted">{copy.empty}</Text>
         )}
@@ -100,6 +107,10 @@ export function ConnectionGroups({
           {body(g)}
         </Box>
       ))}
+      {accessFor && (
+        <AccessDialog row={accessFor} workspaceId={identity.workspaceId ?? null}
+          onClose={() => setAccessFor(null)} onChanged={list.onChanged} />
+      )}
     </>
   )
 }

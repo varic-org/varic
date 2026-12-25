@@ -144,7 +144,7 @@ export default function ChatTab({
   // same shape as useChatModels one hook up: a service call, local state, silent failure.
   const {
     sources: chatSourceRows, selected: selectedSources, setSelected: setSelectedSources,
-    sentSources,
+    sentSources, reload: reloadSources,
   } = useChatSources({ scope, conversationId, conversations })
 
   const { addFiles, removeAttachment, attachPolicy } = useAttachments({
@@ -155,7 +155,7 @@ export default function ChatTab({
     scope, isLocal, readOnly, isRecording, isTranscribing,
     startChatStream, refreshConversations,
     conversationId, setConversationId, provisionalKeyRef, selectedModel, selectedEffort,
-    selectedThinking, catalog, chatDefaultModel, chatEffortRuntimes, sources: sentSources, input, setInput, pendingAttachments,
+    selectedThinking, catalog, chatDefaultModel, chatEffortRuntimes, sources: sentSources, sourceRows: chatSourceRows, reloadSources, input, setInput, pendingAttachments,
     setPendingAttachments, setAttachError, setConvStats, setStopReady, stopReadyRef,
     loading, messagesLoading, baseMessages: displayMessages, loadConversation, rePin,
   })

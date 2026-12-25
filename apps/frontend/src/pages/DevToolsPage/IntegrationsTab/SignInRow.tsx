@@ -13,6 +13,8 @@ import { isEnabled, rowVerdict } from './credentialState'
 import { RowMenu } from './ConnectionRow'
 import { RowLine } from './RowLine'
 import { signInVerdict, waitingLane } from './signIn'
+import type { Who } from './access'
+import { ShareButton } from './ShareButton'
 import { useSignInRow } from './useSignIn'
 
 export interface SignInRowProps {
@@ -30,11 +32,15 @@ export interface SignInRowProps {
   /** "Use a token": the vendor refused this server's address. */
   onUseToken: () => void
   onChanged: () => void
+  /** Who may use it, as a pill on the title line (absent = say nothing). */
+  who?: Who | null
+  /** Open "Who can use this". Passed only where this person decides. */
+  onAccess?: () => void
 }
 
 type Confirm = 'disconnect' | 'remove' | null
 
-export function SignInRow({ row, note, presets, busy: rowBusy, now, started, onRemove, onSetEnabled, onUseToken, onChanged }: SignInRowProps) {
+export function SignInRow({ row, note, presets, busy: rowBusy, now, started, onRemove, onSetEnabled, onUseToken, onChanged, who, onAccess }: SignInRowProps) {
   const { status, shown, vendor, busy: signBusy, connect, cancel, disconnect, settledLoud } = useSignInRow(row, presets, onChanged)
   const [confirm, setConfirm] = useState<Confirm>(null)
   const busy = rowBusy || signBusy
@@ -64,6 +70,7 @@ export function SignInRow({ row, note, presets, busy: rowBusy, now, started, onR
         tone={off ? 'muted' : verdict.tone}
         title={row.name}
         type={typeLabelOf(row.integration, row.public_config, null)}
+        who={who}
         sentence={off ? off.sentence : verdict.sentence}
         sentenceColor={off ? off.color : verdict.color}
         dimmed={Boolean(off)}
@@ -83,6 +90,7 @@ export function SignInRow({ row, note, presets, busy: rowBusy, now, started, onR
                 )}
               </Button>
             )}
+            {onAccess && <ShareButton connId={row.id} name={row.name} busy={busy} onClick={onAccess} />}
             <RowMenu name={row.name} busy={busy} canCheck={false} canReplace={enabled && signedIn}
               editLabel="Reconnect" enabled={enabled}
               onCheck={() => undefined} onEdit={() => { void connect() }}

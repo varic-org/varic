@@ -80,6 +80,7 @@ export function toClientMessage(m: MessageOut): Message {
     // `used` the renderer would read as "consulted none".
     ...(sources ? { sources } : {}),
     ...(files.length ? { files } : {}),
+    ...(m.hidden_by?.length ? { hidden_by: m.hidden_by } : {}),
   }
 }
 

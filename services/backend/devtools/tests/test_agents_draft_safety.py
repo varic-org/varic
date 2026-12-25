@@ -10,6 +10,7 @@ from agents_core import gate
 from devtools import agents_draft, agents_draft_prompt
 from devtools.agents_draft import MOST_REPLY
 from devtools.agents_draft_context import SAID, catalogue
+from devtools.connection_scope import SYSTEM
 from devtools.models import Agent
 from devtools.tests import test_agents_draft as base
 
@@ -83,7 +84,7 @@ class RuleTests(base.DraftCase):
     def test_the_ai_is_judged_on_the_worker_the_agent_runs_on(self):
         agent = Agent(workspace=self.project.workspace, box=self.box)
         with base.mock.patch('devtools.agents_draft.live') as live:
-            agents_draft._live(None, agent, 'm', {})
+            agents_draft._live(None, agent, 'm', {}, SYSTEM)
         self.assertEqual(live.call_args.args[0].box, self.box)
 
     def test_a_block_rule_the_draft_leaves_out_stays_and_says_so(self):

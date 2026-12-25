@@ -58,6 +58,8 @@ class Live:
     placed: dict[str, str] = field(default_factory=dict)
     #: Everything the person wrote in the chat.
     said: str = ''
+    #: The person drafting: whose sources it may tick.
+    actor: object = None
     #: The repos the form has already.
     form_repos: list[str] = field(default_factory=list)
 
@@ -108,7 +110,7 @@ def _placed(form: dict) -> dict[str, str]:
             if c.get('channel_id') and isinstance(c['channel_id'], str)}  # fmt: skip
 
 
-def live(ctx, form: dict, chat: str) -> Live:
+def live(ctx, form: dict, chat: str, actor) -> Live:
     ai = _ai(ctx, form, chat)
     have = agents_templates._have(ctx, ai)
     repos, note = None, ''
@@ -117,7 +119,7 @@ def live(ctx, form: dict, chat: str) -> Live:
             repos = [r['full_name'] for r in agents_github.listed(ctx)['repos']][:MOST_REPOS]
         except ValueError as exc:
             note = str(exc)
-    rows = agents_sources.rows(ctx.project, ctx.workspace)
+    rows = agents_sources.rows(ctx.project, ctx.workspace, actor)
     names, any_tracker = _trackers(ctx, rows)
     rows = rows[:MOST_SOURCES]
     return Live(
@@ -135,6 +137,7 @@ def live(ctx, form: dict, chat: str) -> Live:
         project_repo=agents_github.repo(ctx.project) if ctx.project is not None else '',
         ai=ai,
         placed=_placed(form),
+        actor=actor,
         form_repos=[r for r in _list(form.get('repos')) if isinstance(r, str)],
     )
 

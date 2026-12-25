@@ -46,6 +46,10 @@ class JobCase(SlackCase):
         turn.refresh_from_db()
         return turn
 
+    def told(self):
+        """What the newest run's model reads: its prompt and the answers it builds on."""
+        return agents_jobs.told(self.last().trigger_id)
+
 
 class JobTests(JobCase):
     def test_when_reads_the_forms_an_agent_writes(self):
@@ -252,20 +256,35 @@ class JobTests(JobCase):
             next_fire_at=timezone.now() - timedelta(minutes=1)
         )
         agents_triggers.tick()
-        self.assertIn(f'Job {first.id} last said:\ntest_login fails.', self.last().prompt)
+        self.assertIn(f'Job {first.id} last said:\ntest_login fails.', self.told())
 
     def test_a_repeating_job_sees_its_last_report_unless_it_said_nothing(self):
         self.turn()
         self.call('schedule_run', when='every 1h', prompt='Collect failing tests.')
         self.done(AgentTurn.objects.get(), 'ok')
         self.due()
-        self.assertNotIn('Your last report', self.last().prompt)
+        self.assertNotIn('Your last report', self.told())
         self.done(self.last(), 'Three tests fail.')
         self.due()
-        self.assertIn('Your last report (do not repeat it):\nThree tests fail.', self.last().prompt)
+        self.assertIn('Your last report (do not repeat it):\nThree tests fail.', self.told())
         self.done(self.last(), 'NOTHING')
         self.due()
-        self.assertNotIn('Your last report', self.last().prompt)
+        self.assertNotIn('Your last report', self.told())
+
+    def test_a_runs_last_report_reaches_its_model_and_is_not_kept_as_its_prompt(self):
+        self.turn()
+        self.call('schedule_run', when='every 1h', prompt='Collect failing tests.')
+        self.done(AgentTurn.objects.get(), 'ok')
+        self.due()
+        self.done(self.last(), 'Three tests fail.')
+        self.due()
+        self.assertNotIn('Three tests fail.', self.last().prompt)
+        run = self.last()
+        while self.claim() != run.work_id:
+            pass  # the earlier runs' work, settled without the box
+        url = f'/api/devtools/host/work/{run.work_id}/agent/'
+        spec = self.client.get(url, **_bearer(self.box)).json()
+        self.assertIn('Your last report (do not repeat it):\nThree tests fail.', spec['prompt'])
 
     def test_a_long_last_report_keeps_its_head_and_its_conclusion(self):
         self.turn()
@@ -274,7 +293,7 @@ class JobTests(JobCase):
         self.due()
         self.done(self.last(), 'HEAD ' + 'x' * 20000 + ' CONCLUSION')
         self.due()
-        prompt = self.last().prompt
+        prompt = self.told()
         self.assertIn('HEAD', prompt)
         self.assertTrue(prompt.count('CONCLUSION'))
         self.assertRegex(prompt, r'\[… \d+ chars left out …\]')
@@ -452,4 +471,4 @@ class AfterJobScopeTests(JobCase):
                                      provider='openrouter', model='m')  # fmt: skip
         mine = AgentTrigger.objects.create(agent=other, kind='schedule',
                                            config={'every': 60, 'after_job': theirs.pk})  # fmt: skip
-        self.assertIn(f'Job {theirs.pk} last said:\n(nothing yet)', agents_jobs.run_prompt(mine))
+        self.assertIn(f'Job {theirs.pk} last said:\n(nothing yet)', agents_jobs.told(mine.pk))

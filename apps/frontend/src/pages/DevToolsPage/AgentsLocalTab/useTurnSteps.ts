@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { agentsLocalService as service } from '../../../services/agentsLocalService'
-import type { AgentStep, AgentTurn } from '../../../services/agentsLocalTypes'
+import type { AgentStep, AgentSteps, AgentTurn } from '../../../services/agentsLocalTypes'
 import { streamTurn } from '../../../services/agentsStream'
 import { extractError } from '../../../utils/apiError'
 import { isActive, pollTurn } from './turnPolling'
@@ -16,12 +16,15 @@ export function useTurnSteps(turnId: number | null, onSettled: () => void) {
   const [steps, setSteps] = useState<AgentStep[]>(kept?.steps ?? [])
   const [live, setLive] = useState('')
   const [error, setError] = useState('')
+  // Set when the turn turns hidden from this reader mid-run: its steps and live text go.
+  const [hiddenBy, setHiddenBy] = useState<string[]>([])
   useEffect(() => {
     const done = turnId === null ? undefined : peek<Settled>(`steps:${turnId}`)
     setTurn(done?.turn ?? null)
     setSteps(done?.steps ?? [])
     setLive('')
     setError('')
+    setHiddenBy([])
     if (turnId === null || done) return
     // Merged here, not in a state updater: React may run that after `done` has cached the turn.
     let got: AgentStep[] = []
@@ -31,8 +34,15 @@ export function useTurnSteps(turnId: number | null, onSettled: () => void) {
       got = [...bySeq.values()].sort((a, b) => a.seq - b.seq)
       setSteps(got)
     }
+    const take = (page: AgentSteps) => {
+      if (!page.hidden_by?.length) { merge(page.steps); return }
+      got = []
+      setSteps([])
+      setLive('')
+      setHiddenBy(page.hidden_by)
+    }
     let stop = streamTurn(turnId, 0, {
-      steps: page => { merge(page.steps); setError('') },
+      steps: page => { take(page); setError('') },
       live: setLive,
       done: detail => {
         setTurn(detail)
@@ -43,7 +53,7 @@ export function useTurnSteps(turnId: number | null, onSettled: () => void) {
       error: () => {
         setLive('')
         stop = pollTurn(turnId, service, {
-          batch: (batch, detail) => { merge(batch.steps); setTurn(detail); setError('') },
+          batch: (batch, detail) => { take(batch); setTurn(detail); setError('') },
           error: e => setError(extractError(e, 'Could not load turn steps. Retrying…')),
           settled: () => settledRef.current(),
         }, next => {
@@ -55,5 +65,5 @@ export function useTurnSteps(turnId: number | null, onSettled: () => void) {
     return () => stop()
   }, [turnId])
   const mine = turn?.id === turnId
-  return { turn: mine ? turn : null, steps, live, error }
+  return { turn: mine ? turn : null, steps, live, error, hiddenBy }
 }

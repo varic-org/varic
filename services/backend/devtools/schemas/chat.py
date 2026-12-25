@@ -92,6 +92,8 @@ class MessageOut(Schema):
     sources: dict | None = None
     # A user message whose reply the person stopped: nothing was written for it.
     stopped: bool = False
+    # The connections an answer read that this reader may not use: its content is not sent.
+    hidden_by: list[str] = []
 
 
 class MessageHighlightOut(Schema):

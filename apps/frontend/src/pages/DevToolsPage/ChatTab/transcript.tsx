@@ -118,7 +118,7 @@ function renderMessages({
       : msg.content
     // Only an assistant turn that carries nothing is omitted: a user send may be
     // attachments alone, and that still renders.
-    if (!stripped.trim() && !isRetryableError
+    if (!stripped.trim() && !isRetryableError && !msg.hidden_by?.length
         && msg.role === 'assistant' && !msg.attachments?.length) return null
     return (
       <React.Fragment key={msgKey}>

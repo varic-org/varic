@@ -46,6 +46,8 @@ interface InspectorCtx extends InspectorForm {
   connections: Conn[]
   connectionsStatus: ConnectionsStatus
   dbConns: Conn[]
+  /** The database the step points at, when this person may not use it. */
+  closedDb: Conn | null
   ghConns: Conn[]
   /** What the workspace's GitHub reaches; empty when it is not connected. */
   ghRepos: CodeHostRepo[]

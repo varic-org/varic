@@ -10,7 +10,7 @@ its author unless it is shared -- and a shared chat is read and copied, never co
 
 from django.core.exceptions import ValidationError
 
-from .. import api, chat_detach, conversation_access
+from .. import api, chat_detach, conversation_access, hidden_words
 from ..models import DevToolsConversation, DevToolsMessage
 from ..schemas import (
     ChatStopOut,
@@ -19,7 +19,15 @@ from ..schemas import (
     ConversationSummary,
     ConversationTitlePatch,
 )
-from .conversations import delete_one, list_rows, messages_of, patch_one, pin_one, summary
+from .conversations import (
+    delete_one,
+    hidden,
+    list_rows,
+    messages_of,
+    patch_one,
+    pin_one,
+    summary,
+)
 from .members import _workspace_member_or_403
 
 router = api.router
@@ -46,7 +54,7 @@ def list_workspace_conversations(request, workspace_id: int):
     response=ConversationMessagesResponse,
 )
 def get_workspace_conversation_messages(request, workspace_id: int, conversation_id: str):
-    return messages_of(_conv(request, workspace_id, conversation_id))
+    return messages_of(_conv(request, workspace_id, conversation_id), request.user)
 
 
 @router.patch(
@@ -113,7 +121,8 @@ def unshare_conversation(request, workspace_id: int, conversation_id: str):
 def copy_conversation(request, workspace_id: int, conversation_id: str):
     """A new private chat for the caller holding this one's messages -- how a teammate carries
     on from a shared chat. Same project (or none), no workstream: the copy is the copier's
-    own, not a post into someone's lane. Attachments stay with the original."""
+    own, not a post into someone's lane. Attachments stay with the original. An answer the
+    copier may not see is copied as the sentence saying so."""
     source = _conv(request, workspace_id, conversation_id)
     copy = DevToolsConversation.objects.create(
         owner=request.user,
@@ -124,17 +133,19 @@ def copy_conversation(request, workspace_id: int, conversation_id: str):
         sources=source.sources,
     )
     originals = list(source.messages.order_by('timestamp'))
+    closed = hidden(request.user, source, originals)
     copies = DevToolsMessage.objects.bulk_create(
         [
             DevToolsMessage(
                 conversation=copy,
                 role=m.role,
-                content=m.content,
+                content=hidden_words.answer(closed[m.id]) if m.id in closed else m.content,
                 tokens_input=m.tokens_input,
                 tokens_output=m.tokens_output,
                 cost_usd=m.cost_usd,
                 model_used=m.model_used,
-                sources=m.sources,
+                sources=None if m.id in closed else m.sources,
+                used_sources=[] if m.id in closed else m.used_sources,
             )
             for m in originals
         ]

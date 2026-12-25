@@ -10,7 +10,7 @@ fan-in (join) hands a converging node a dict keyed by predecessor node id; a ste
 resolved `input` is a list runs once per item.
 """
 
-from devtools.connection_scope import visible
+from devtools.connection_scope import SYSTEM, usable
 from devtools.credresolve import anthropic_key_for
 from devtools.local_box import on_this_computer
 
@@ -97,6 +97,7 @@ from .rb_nodes import (  # noqa: F401
     QueryExec,
     TriggerExec,
     _NoopHandler,
+    connection_id,
 )
 from .rb_shapes import (  # noqa: F401
     _addressed_items,
@@ -129,8 +130,8 @@ def _anthropic_key(project):
     return anthropic_key_for(project) or None
 
 
-def _connection_resolver(project):
-    """(connection_id) -> LiveDatabaseBackend, over the rows this project may spend. The
+def _connection_resolver(project, actor):
+    """(connection_id) -> LiveDatabaseBackend, over the rows `actor` may use in this project. The
     cloud half of the seam `integrations.database.nodes` takes; the no-selection refusal is
     the shared executor's, and the sentences are `integrations.database.nodes`' so both
     planes fail alike.
@@ -145,11 +146,9 @@ def _connection_resolver(project):
         # connection the user has switched off must fail by name rather than quietly run
         # against a different database. A DatabaseError, which the executor turns into a
         # NodeFailure(kind='infra') — a sentence and a badge, not a DoesNotExist traceback.
-        try:
-            row_id = int(cid)
-        except (TypeError, ValueError):
+        if (row_id := connection_id(cid)) is None:
             raise DatabaseError(db_nodes.MISSING_OR_OFF)
-        c = visible(project).filter(id=row_id, enabled=True).first()
+        c = usable(actor, project).filter(id=row_id, enabled=True).first()
         if c is None:
             raise DatabaseError(db_nodes.MISSING_OR_OFF)
         if c.integration != 'database':
@@ -159,8 +158,13 @@ def _connection_resolver(project):
     return resolve
 
 
-def _registry(project, bodies=None):
-    conns = _connection_resolver(project)
+def actor_of(run):
+    """Whose access a run's steps use: the person who started it by hand, else nobody's."""
+    return run.started_by or SYSTEM
+
+
+def _registry(project, bodies=None, *, actor):
+    conns = _connection_resolver(project, actor)
 
     # cid given -> the same Connection lookup as before (identical behavior, ValueError and
     # all). cid None -> used to be a TypeError on int(None); now it falls back to the project's
@@ -172,7 +176,7 @@ def _registry(project, bodies=None):
         'trigger': TriggerExec(),
         'query': QueryExec(conns),
         'llm': ClassifyExec(project),
-        'agent': AgentExec(project, github),
+        'agent': AgentExec(project, github, actor=actor),
         'read': ReadExec(project, github),
         'action': ActionExec(project, github),
         'dest': DestExec(conns),
@@ -229,7 +233,7 @@ class ConcurrentRunRefused(RuntimeError):
     """A run for this definition is already EXECUTING against the same PR."""
 
 
-def run_definition(definition, *, owner, project, trigger_payload=None):
+def run_definition(definition, *, owner, project, trigger_payload=None, started_by=None):
     payload = dict(trigger_payload or {})
     # Re-entrancy guard. The UI disables ▶ Run while a run is live, but that is per-tab
     # state read from a listing that does not poll — a second tab, or the builder in
@@ -264,9 +268,10 @@ def run_definition(definition, *, owner, project, trigger_payload=None):
         project=project,
         nodes=top_nodes,
         edges=top_edges,
-        node_registry=_registry(project, bodies),
+        node_registry=_registry(project, bodies, actor=started_by or SYSTEM),
         trigger_payload=payload,
         definition=definition,
+        started_by=started_by,
         # Independent steps run together.
         parallel=not _on_a_subscription(project),
     )

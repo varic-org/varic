@@ -114,10 +114,10 @@ def remove_member(request, workspace_id: int, user_id: int):
 
 
 # ── Workspace roster + invitations ────────────────────────────────────────────
-# Everything the Teams settings pane reads or writes. Deliberately NO role column:
-# role exists in the data but changes nothing a person can do (access_q filters on
-# status alone), and no endpoint can change one — a role control would imply a
-# permission model the backend does not have.
+# Everything the Teams settings pane reads or writes. Deliberately NO role column: no
+# endpoint changes a role. Reading a workspace is by status alone (`access_q`); a role
+# decides who manages it -- an owner or admin (`core_projects.ADMIN_ROLES`) writes its code
+# host and settings, and uses and decides every connection limited to chosen people.
 
 
 def _member_out(m) -> 'WorkspaceMemberOut':

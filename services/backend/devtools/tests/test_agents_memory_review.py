@@ -35,7 +35,7 @@ class ReviewCase(TestCase):
         self.agent = make_agent(**{'MEMORY.md': f'Deploy Fri.{E}Use pnpm.'})
 
     def call(self, tool, source='review', **args):
-        turn = SimpleNamespace(source=source, agent_id=self.agent.pk)
+        turn = SimpleNamespace(source=source, agent_id=self.agent.pk, session=1, pk=0)
         return agents_memory.tool(turn, tool, args)
 
     def row(self):
@@ -309,7 +309,7 @@ class RememberTests(ReviewCase):
 class PendingRaceTests(TransactionTestCase):
     def test_a_review_s_hold_and_a_person_s_settle_lose_nothing(self):
         agent = make_agent(**{'MEMORY.md': f'Deploy Fri.{E}Use pnpm.'})
-        review = SimpleNamespace(source='review', agent_id=agent.pk)
+        review = SimpleNamespace(source='review', agent_id=agent.pk, session=1, pk=0)
         agents_memory.tool(
             review, 'memory', {'target': 'memory', 'action': 'remove', 'old_text': 'pnpm'}
         )

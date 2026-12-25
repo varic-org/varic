@@ -10,6 +10,7 @@ from unittest import mock
 
 from agents_core import routing
 from devtools import agents, agents_box, agents_chats
+from devtools.connection_scope import SYSTEM
 from devtools.models import Agent, AgentTrigger, AgentTurn
 
 from .test_cloud_agents import AgentCase, _bearer
@@ -106,5 +107,8 @@ class ChatTitleTests(AgentCase):
         AgentTurn.objects.create(agent=row, session=2, prompt='hi')
         row.titles = {'2': 'Mine'}
         row.save(update_fields=['titles'])
-        got = {c['session']: (c['title'], c['renamed']) for c in agents_chats.sessions(row)}
+        got = {
+            c['session']: (c['title'], c['renamed'])
+            for c in agents_chats.sessions(row, actor=SYSTEM)
+        }
         self.assertEqual(got, {1: (routing.PROACTIVE_PROMPT, False), 2: ('Mine', True)})

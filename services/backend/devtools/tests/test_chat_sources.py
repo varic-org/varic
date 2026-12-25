@@ -65,6 +65,7 @@ class _Runtime:
         self.calls = []
         self.closed = False
         self._unreached = []
+        self.dialled = {}  # `SourcesRuntime.dialled`: nothing here dials a row
 
     def names(self):
         return list(self._names)

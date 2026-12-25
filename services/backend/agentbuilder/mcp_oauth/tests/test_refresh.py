@@ -15,6 +15,7 @@ from django.test import TestCase, TransactionTestCase, tag
 
 from credentials_core import GRANT_EXPIRED
 from credentials_core.sources import RENEW_FAILED, resolve_sources
+from devtools.connection_scope import SYSTEM
 from devtools.factories import public_dns
 from integrations.mcp._fakes import AS_META, AS_URL, MCP, TOKEN, FakeAS, sentry_as
 
@@ -56,7 +57,11 @@ class _Rows:
     def _rows(self, *conns):
         from ...agent_sources import _rows
 
-        return [r for r in _rows(self.project) if not conns or r['id'] in {c.id for c in conns}]
+        return [
+            r
+            for r in _rows(self.project, actor=SYSTEM)
+            if not conns or r['id'] in {c.id for c in conns}
+        ]
 
 
 @tag('desktop')
@@ -209,7 +214,7 @@ class BothPlanesRenewBeforeTheyResolve(_Rows, TestCase):
         self._conn(_expiring(10))
         with mock.patch.object(refresh, 'time', mock.Mock(time=lambda: NOW)), \
                 mock.patch('agentbuilder.mcp_oauth.net.guarded', lambda: fake.client()):  # fmt: skip
-            sources, unreached = project_sources(self.project)
+            sources, unreached = project_sources(self.project, actor=SYSTEM)
         self.assertEqual(unreached, [])
         self.assertEqual(sources[0]['auth']['headers'], {'Authorization': 'Bearer acc-2'})
 
@@ -229,7 +234,7 @@ class BothPlanesRenewBeforeTheyResolve(_Rows, TestCase):
         with mock.patch.object(refresh, 'time', mock.Mock(time=lambda: NOW)), \
                 mock.patch('agentbuilder.mcp_oauth.net.guarded', lambda: fake.client()), \
                 mock.patch.object(chat_sources.sources_mod, 'build', build):  # fmt: skip
-            chat_sources.for_turn(self.project, None, lambda _e: None)
+            chat_sources.for_turn(self.project, None, lambda _e: None, actor=SYSTEM)
         self.assertEqual(built['sources'][0]['auth']['headers'], {'Authorization': 'Bearer acc-2'})
 
 

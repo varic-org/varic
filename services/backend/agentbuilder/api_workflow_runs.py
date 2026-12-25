@@ -14,6 +14,7 @@ reaches the real call site.
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from . import workflow_seen
 from .api_workflow_ns import aw
 from .models import NodeRun, WorkflowRun
 from .schemas import WorkflowRunDetail, WorkflowRunRow
@@ -35,7 +36,7 @@ def list_workflow_runs(
     runs = runs.order_by('-created_at')  # newest first
     if limit is not None and limit > 0:
         runs = runs[:limit]
-    return [aw._run_row(r) for r in runs]
+    return workflow_seen.run_rows(request.user, [(r, aw._run_row(r)) for r in runs])
 
 
 @router.get('/runs/{run_id}/', response=WorkflowRunDetail)
@@ -52,10 +53,7 @@ def get_workflow_run(request, run_id: int, trace: str | None = None, project_id:
     node_runs = list(run.node_runs.all())
     if trace is not None and not any(nr.node_id == trace for nr in node_runs):
         raise HttpError(404, f'no step {trace!r} in this run')
-    return {
-        **aw._run_row(run),
-        'node_runs': [aw._node_run_row(nr, with_trace=nr.node_id == trace) for nr in node_runs],
-    }
+    return workflow_seen.run_out(request.user, run, trace)
 
 
 @router.post('/runs/{run_id}/cancel/', response=WorkflowRunDetail)
@@ -77,4 +75,4 @@ def cancel_workflow_run(request, run_id: int):
         status=NodeRun.Status.SKIPPED, completed_at=timezone.now()
     )
     run = aw._owned_run(request, run.id)
-    return {**aw._run_row(run), 'node_runs': [aw._node_run_row(nr) for nr in run.node_runs.all()]}
+    return workflow_seen.run_out(request.user, run)
