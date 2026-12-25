@@ -1,7 +1,7 @@
 """The Teams app package a workspace uploads to Teams: manifest.json and its two icons, zipped.
 It names the workspace's own bot, always asks for channel and chat read access (resource-
 specific consent, granted when the app is added to a team), and lets the bot work in teams,
-group chats and direct messages."""
+group chats and direct messages, where people can send it files."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def manifest(app_id: str, name: str = 'Varic') -> dict:
     return {
         '$schema': f'https://developer.microsoft.com/json-schemas/teams/v{SCHEMA}/MicrosoftTeams.schema.json',
         'manifestVersion': SCHEMA,
-        'version': '1.0.0',
+        'version': '1.1.0',
         # The same app id for the same bot, so a fresh download updates the uploaded app.
         'id': str(uuid.uuid5(uuid.NAMESPACE_URL, f'varic-teams:{app_id}')),
         'developer': {'name': 'Varic', 'websiteUrl': WEB, 'privacyUrl': f'{WEB}/privacy',
@@ -38,7 +38,7 @@ def manifest(app_id: str, name: str = 'Varic') -> dict:
         'icons': {'color': 'color.png', 'outline': 'outline.png'},
         'accentColor': '#5E5CE6',
         'bots': [{'botId': app_id, 'scopes': ['team', 'groupChat', 'personal'],
-                  'supportsFiles': False, 'isNotificationOnly': False}],
+                  'supportsFiles': True, 'isNotificationOnly': False}],
         'validDomains': [host] if host else [],
         'webApplicationInfo': {'id': app_id, 'resource': f'api://{host or "varic"}/{app_id}'},
         # Teams refuses a package without it: the bot works in shared and private channels too.

@@ -9,7 +9,7 @@ records `rsc` False and its status says so; a channel read that works records Tr
 from __future__ import annotations
 
 import logging
-from urllib.parse import quote, urlparse
+from urllib.parse import quote
 
 import requests
 from django.db import transaction
@@ -37,8 +37,7 @@ def _q(part: str) -> str:
 def graph(conn, path: str, params: dict | None = None) -> dict:
     """One Graph GET (a path under v1.0, or a nextLink Graph gave). A 401 gets one fresh token."""
     url = path if '://' in path else f'{GRAPH}{path}'
-    parts = urlparse(url)
-    if parts.scheme != 'https' or (parts.hostname or '').lower() != GRAPH_HOST:
+    if teams_client.https_host(url) != GRAPH_HOST:
         raise TeamsError(f'{url} is not a Microsoft Graph address.')
     for fresh in (False, True):
         headers = {'Authorization': f'Bearer {teams_client.for_conn(conn, fresh, SCOPE)}'}

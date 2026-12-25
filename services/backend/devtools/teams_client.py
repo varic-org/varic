@@ -8,9 +8,10 @@ import hashlib
 import logging
 import re
 import time
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlsplit
 
 import requests
+from urllib3.util import parse_url
 
 log = logging.getLogger('varic.devtools')
 LOGIN = 'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token'
@@ -112,11 +113,29 @@ def read(conn, path: str) -> dict:
         raise TeamsError('Teams answered with something that is not JSON.') from None
 
 
+#: A backslash, whitespace or control character: parsers disagree on where such a host ends.
+AMBIGUOUS = re.compile(r'[\\\s\x00-\x1f\x7f]')
+
+
+def https_host(url) -> str:
+    """The host `requests` really connects to for `url`, lowercased; '' unless it is plain https
+    that every parser reads the same way (no credentials, backslash or control characters). Every
+    Microsoft host check in the Teams code goes through this."""
+    if not isinstance(url, str) or AMBIGUOUS.search(url) or '@' in urlsplit(url).netloc:
+        return ''
+    try:
+        parts = parse_url(requests.Request('GET', url).prepare().url)
+    except (requests.RequestException, ValueError):
+        return ''
+    host = (parts.host or '').lower()
+    same = host == (urlsplit(url).hostname or '')
+    return host if parts.scheme == 'https' and not parts.auth and same else ''
+
+
 def microsoft(url: str) -> bool:
     """An https address on Microsoft's Bot Connector hosts."""
-    parts = urlparse(url)
-    host = (parts.hostname or '').lower()
-    return parts.scheme == 'https' and (host in SERVICE_HOSTS or host.endswith(SERVICE_DOMAINS))
+    host = https_host(url)
+    return bool(host) and (host in SERVICE_HOSTS or host.endswith(SERVICE_DOMAINS))
 
 
 def _conversation(conversation: str) -> str:

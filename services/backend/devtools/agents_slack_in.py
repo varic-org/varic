@@ -71,7 +71,7 @@ def _files(msg) -> list:
 
 
 def _id(f) -> dict:
-    return {'file_id': f['id']} if f.get('id') else {}
+    return {'file_id': f['id'], 'reader': 'slack_read_file'} if f.get('id') else {}
 
 
 def files(turn) -> list:

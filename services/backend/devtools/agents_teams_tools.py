@@ -1,17 +1,25 @@
-"""The teams_ agent tools: read the thread or a channel, list channels, find people, react, post,
-and watch a channel -- for a turn, in its workspace's Teams. No message search: Microsoft has no
-app-only message search."""
+"""The teams_ agent tools: read the thread or a channel, list channels, find people, read a file
+sent in the chat, react, post, and watch a channel -- for a turn, in its workspace's Teams. No
+message search: Microsoft has no app-only message search."""
 
 from __future__ import annotations
 
-from . import agents_teams, agents_teams_out, agents_teams_read, agents_triggers, teams_client
+from . import (
+    agents_teams,
+    agents_teams_files,
+    agents_teams_out,
+    agents_teams_read,
+    agents_triggers,
+    teams_client,
+)
 from . import teams_graph as graph
 from .models import AgentEvent, AgentTrigger
 from .teams_client import TeamsError
 
 READ_TOOLS = frozenset(
-    {'teams_read_thread', 'teams_read_channel', 'teams_list_channels', 'teams_find_user'}
-)
+    {'teams_read_thread', 'teams_read_channel', 'teams_list_channels', 'teams_find_user',
+     'teams_read_file'}
+)  # fmt: skip
 #: Reaction names the model may use -> the Bot Connector's reaction types.
 REACTIONS = {'like': 'like', 'thumbsup': 'like', 'heart': 'heart', 'laugh': 'laugh',
              'surprised': 'surprised', 'sad': 'sad', 'angry': 'angry', 'eyes': teams_client.EYES,
@@ -103,6 +111,8 @@ def tool(turn, name, args) -> str | dict:
     conversation = thread_of(turn).get('conversation') or ''
     here, root = conversation.split(';', 1)[0], agents_teams_read.root(conversation)
     try:
+        if name == 'teams_read_file':
+            return agents_teams_files.read(turn, conn, args.get('file_id'))
         if name in READ_TOOLS:
             return _read(conn, name, args, here if here.startswith('19:') else '', root)
         if not conversation:

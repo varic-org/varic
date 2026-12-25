@@ -69,6 +69,9 @@ GROUPS = {
                                                            'limit': {'type': 'integer'}}}},
         {'name': 'teams_list_channels', 'description': 'The Teams channels you are in, as '
          '"Team › Channel (id)".', 'input_schema': {'type': 'object', 'properties': {}}},
+        {'name': 'teams_read_file', 'description': 'Read a file or image sent to you in this Teams '
+         'chat, by the file ID its message names.',
+         'input_schema': {'type': 'object', 'properties': {'file_id': _S}, 'required': ['file_id']}},
         {'name': 'teams_react', 'description': 'React to a message: like, heart, laugh, surprised, '
          'sad, angry, eyes or check. Leave message_id out to react to the message you were sent. A '
          'message that needs no words (thanks, okay, a confirmation): react, and answer exactly '

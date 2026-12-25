@@ -427,7 +427,8 @@ def attach(home, files, *, boxed) -> str:
     for f in files:
         name = Path(str(f.get('name') or 'file')).name.lstrip('.')
         name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name) or 'file'
-        by_id = f' (or slack_read_file with {f["file_id"]})' if f.get('file_id') else ''
+        reader = f.get('reader') or 'slack_read_file'  # a backend from before `reader` is Slack's
+        by_id = f' (or {reader} with {f["file_id"]})' if f.get('file_id') else ''
         if f.get('error'):
             said.append(f'{name} (not sent: {f["error"]}{by_id})')
             continue

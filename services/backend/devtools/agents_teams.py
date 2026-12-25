@@ -10,7 +10,7 @@ from django.utils import timezone
 from agents_core import triggers as shared
 
 from . import agents_inbox as inbox
-from . import agents_teams_read, teams_client
+from . import agents_teams_files, agents_teams_read, teams_client
 from .chat_channels import ANY, agents_of
 from .models import AgentEvent, AgentTrigger, AgentTurn
 
@@ -148,7 +148,9 @@ def address(conn, t, body, agent=None) -> inbox.Addressed:
     agent = agent or t.agent
     target = _target(body)
     tagged = bool(body.get('tagged'))
-    who, said = body.get('name') or 'someone', body.get('text') or 'Hello'
+    files = agents_teams_files.named(body.get('files') or [])
+    who, said = body.get('name') or 'someone', (body.get('text') or ('' if files else 'Hello'))
+    said += files
     one_chat = bool(t and t.one_chat and not tagged)
     not_yours = not one_chat and _for_someone_else(body)
     if one_chat:

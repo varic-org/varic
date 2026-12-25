@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from . import agents_inbox as inbox
 from . import agents_inbox_keys as keys
-from . import teams_client, teams_graph
+from . import agents_teams_files, teams_client, teams_graph
 
 AT = re.compile(r'<at[^>]*>(.*?)</at>', re.I | re.S)
 TAG = re.compile(r'<[^>]+>')
@@ -32,7 +32,7 @@ def inbound(conn, activity: dict):
     if kind != 'message' or (activity.get('from') or {}).get('id') == _bot(activity):
         return None
     body = parse(activity)
-    if not body['text'] and not body['tagged']:
+    if not (body['text'] or body['tagged'] or body['files']):
         return None
     key = keys.teams(body['tenant'], body['conversation'], body['id'])
     return inbox.post(inbox.Source.TEAMS, key=key, payload=body)
@@ -100,8 +100,8 @@ def _install(row, team, action, activity) -> None:
 
 
 def parse(activity: dict) -> dict:
-    """The inbox payload of a message: whose, where, its thread, and its text with the bot's own
-    mention taken out and other people's as @Name."""
+    """The inbox payload of a message: whose, where, its thread, its text with the bot's own
+    mention taken out and other people's as @Name, and its files."""
     conv = activity.get('conversation') or {}
     data = activity.get('channelData') or {}
     kind = conv.get('conversationType') or ('channel' if data.get('channel') else 'personal')
@@ -125,6 +125,7 @@ def parse(activity: dict) -> dict:
         'text': plain(activity.get('text') or '', [m.get('text') or '' for m in mine]),
         'dm': kind == 'personal', 'tagged': bool(mine) or kind == 'personal',
         'others': [(m.get('mentioned') or {}).get('name') or '' for m in others],
+        'files': agents_teams_files.attachments(activity),
     }  # fmt: skip
 
 

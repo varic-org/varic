@@ -33,6 +33,7 @@ class TeamsManifestTests(SimpleTestCase):
         m = teams_manifest.manifest(APP)
         (bot,) = m['bots']
         self.assertEqual((bot['botId'], bot['scopes']), (APP, ['team', 'groupChat', 'personal']))
+        self.assertTrue(bot['supportsFiles'])  # people can send it files in a direct message
         self.assertEqual(m['webApplicationInfo']['id'], APP)
         # Teams refuses a package without it.
         self.assertEqual(m['supportsChannelFeatures'], 'tier1')
