@@ -1,6 +1,6 @@
 """A Teams message reaches the agent its trigger names: a channel mention or a direct message
 starts it, the thread is one chat, the same delivery twice runs once, and the bot added to or
-removed from a team updates the connection.
+removed from a team updates the connection, and so does a message from a team it does not list.
 
 Run:
     infra/scripts/backend_tests.sh devtools.tests.test_agents_teams_in
@@ -8,7 +8,7 @@ Run:
 
 from devtools import chat_channels
 from devtools.models import AgentEvent, AgentTurn
-from devtools.tests.test_teams_auth import CHANNEL, TEAM, TeamsCase, message
+from devtools.tests.test_teams_auth import CHANNEL, GROUP, TEAM, TeamsCase, message
 
 THREAD = f'{CHANNEL};messageid=1001'
 
@@ -93,6 +93,52 @@ class TeamsInTests(TeamsCase):
         self.deliver(activity)
         self.conn.refresh_from_db()
         self.assertEqual(self.conn.public_config['teams'], [{'id': TEAM, 'name': 'Ops'}])
+
+
+class LearnTeamTests(TeamsCase):
+    """The install notice reached no one (the app was added before Varic could hear it)."""
+
+    def team_reads(self):
+        return [
+            u
+            for m, u, _ in self.calls
+            if m == 'GET' and u.endswith('/v3/teams/19%3Ateam%40thread.tacv2')
+        ]
+
+    def test_a_message_from_a_team_never_installed_adds_it_by_its_name(self):
+        self.answers['/v3/teams/'] = {'id': TEAM, 'name': 'Ops', 'aadGroupId': GROUP}
+        self.deliver(message())
+        self.conn.refresh_from_db()
+        pub = self.conn.public_config
+        self.assertEqual(pub['teams'], [{'id': TEAM, 'name': 'Ops'}])
+        self.assertEqual(pub['groups'], {TEAM: GROUP})
+        self.assertNotIn('installed_by', pub)
+        self.assertTrue(
+            any(f'/teams/{GROUP}/channels/' in u for m, u, _ in self.calls if m == 'GET')
+        )
+
+    def test_a_team_already_listed_is_not_looked_up_again(self):
+        self.conn.public_config = {
+            **self.conn.public_config,
+            'teams': [{'id': TEAM, 'name': 'Ops'}],
+        }
+        self.conn.save()
+        self.deliver(message())
+        self.assertEqual(self.team_reads(), [])
+
+    def test_a_team_teams_will_not_describe_is_still_added_by_its_id(self):
+        self.status['/v3/teams/'] = 403
+        self.deliver(message())
+        self.conn.refresh_from_db()
+        self.assertEqual(self.conn.public_config['teams'], [{'id': TEAM, 'name': TEAM}])
+        reads = len(self.team_reads())
+        self.deliver(message('again', id='1002'))
+        self.assertEqual(len(self.team_reads()), reads)
+
+    def test_a_direct_message_names_no_team(self):
+        self.deliver(message('hi', conv='a:dm1', kind='personal', mention=False))
+        self.conn.refresh_from_db()
+        self.assertNotIn('teams', self.conn.public_config)
 
 
 class TriggerChannelTests(TeamsCase):

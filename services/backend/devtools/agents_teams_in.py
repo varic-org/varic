@@ -1,12 +1,14 @@
 """What a verified Teams activity means to Varic: a message goes to the inbox (`agents_inbox.post`,
-deduped by its activity id); the bot added to or removed from a team updates the connection's
-team list. Every verified activity is proof Teams reaches this server (`listened_at`)."""
+deduped by its activity id); the bot added to or removed from a team, or a message from a team
+it does not list, updates the connection's team list. Every verified activity is proof Teams
+reaches this server (`listened_at`)."""
 
 from __future__ import annotations
 
 import html
 import re
 from datetime import timedelta
+from urllib.parse import quote
 
 from django.db import transaction
 from django.utils import timezone
@@ -14,6 +16,7 @@ from django.utils import timezone
 from . import agents_inbox as inbox
 from . import agents_inbox_keys as keys
 from . import agents_teams_files, teams_client, teams_graph
+from .teams_client import TeamsError
 
 AT = re.compile(r'<at[^>]*>(.*?)</at>', re.I | re.S)
 TAG = re.compile(r'<[^>]+>')
@@ -31,6 +34,7 @@ def inbound(conn, activity: dict):
         return None
     if kind != 'message' or (activity.get('from') or {}).get('id') == _bot(activity):
         return None
+    learn(conn, activity)
     body = parse(activity)
     if not (body['text'] or body['tagged'] or body['files']):
         return None
@@ -81,14 +85,34 @@ def installed(conn, activity: dict) -> None:
         teams_graph.probe(conn, team['id'])
 
 
+def learn(conn, activity: dict) -> None:
+    """A message from a team the connection does not list (its install notice never reached
+    Varic): the team is added as an install would have added it."""
+    team = (activity.get('channelData') or {}).get('team') or {}
+    tid = team.get('id') or ''
+    if not tid or any(t.get('id') == tid for t in (conn.public_config or {}).get('teams') or []):
+        return
+    try:
+        found = teams_client.read(conn, f'/v3/teams/{quote(tid, safe="")}')
+    except TeamsError:
+        found = {}
+    named = {'id': tid, 'name': found.get('name') or team.get('name') or tid}
+    with transaction.atomic():
+        row = _locked(conn)
+        _install(row, named, 'add', {})
+    conn.public_config = row.public_config
+    if group := found.get('aadGroupId') or team.get('aadGroupId'):
+        teams_graph.remember_group(conn, tid, group)
+    teams_graph.probe(conn, tid)
+
+
 def _install(row, team, action, activity) -> None:
     pub = dict(row.public_config or {})
     teams = [t for t in pub.get('teams') or [] if t.get('id') != team.get('id')]
     if team.get('id') and action in ADDED:
         teams.append({'id': team['id'], 'name': team.get('name') or team['id']})
-        pub['installed_by'] = (activity.get('from') or {}).get('name') or pub.get(
-            'installed_by', ''
-        )
+        if who := (activity.get('from') or {}).get('name'):
+            pub['installed_by'] = who
     elif not (team.get('id') and action in REMOVED):
         if team.get('id') and team.get('name'):  # a rename, or a channel added
             teams.append({'id': team['id'], 'name': team['name']})

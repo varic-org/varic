@@ -160,7 +160,7 @@ class TeamsThreadContextTests(TeamsCase):
         self.assertIn('Teams context unavailable (Your Teams admin blocks channel access for apps)',
                       AgentTurn.objects.get().prompt)  # fmt: skip
         self.conn.refresh_from_db()
-        self.assertNotIn('rsc', self.conn.public_config)  # maybe just a private channel
+        self.assertIsNot(self.conn.public_config.get('rsc'), False)  # maybe a private channel
         self.status['/messages'] = 403
         teams_graph.probe(self.conn, TEAM)
         self.conn.refresh_from_db()
