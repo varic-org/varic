@@ -21,10 +21,13 @@ export function RepoList({ host, busy, onInstall, onCheck }: RepoListProps) {
   const ordered = [...host.repos.filter(r => r.problem), ...host.repos.filter(r => !r.problem)]
   const shown = all || !many ? ordered : ordered.slice(0, REPOS_SHOWN)
   return (
-    <Box mt="12px" border="1px solid" borderColor="border.subtle" borderRadius="8px" overflow="hidden">
+    // Its own surface, so the row's hover fill stays on the row and never washes the list.
+    <Box mt="12px" border="1px solid" borderColor="border.subtle" borderRadius="8px" overflow="hidden" bg="bg.surface">
       <Text textStyle="caption" fontWeight="600" color="fg.muted" px="12px" py="8px" bg="bg.subtle">
         Repositories Varic can reach
       </Text>
+      {/* The full list scrolls inside a fixed height instead of stretching the page. */}
+      <Box maxH={all ? '320px' : undefined} overflowY={all ? 'auto' : undefined}>
       {shown.map(r => {
         const line = repoLine(r, host.via, admin)
         return (
@@ -37,6 +40,7 @@ export function RepoList({ host, busy, onInstall, onCheck }: RepoListProps) {
           </Flex>
         )
       })}
+      </Box>
       {many && (
         <Box px="12px" py="6px" borderTop="1px solid" borderTopColor="border.subtle">
           <Button {...linkProps} aria-expanded={all} onClick={() => setAll(!all)}>
