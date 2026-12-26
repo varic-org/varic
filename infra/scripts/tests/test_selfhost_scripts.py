@@ -11,6 +11,8 @@ reach apt, certbot, docker, systemctl, the network or the real $HOME.
 """
 
 import os
+import pathlib
+import re
 import tarfile
 import unittest
 
@@ -97,6 +99,16 @@ class SelfHostScripts(Harness, unittest.TestCase):
         with tarfile.open(os.path.join(self.repo, 'backups', name)) as t:
             members = sorted(m.name.lstrip('./') for m in t.getmembers() if m.isfile())
         self.assertEqual(members, ['COMMIT', 'db.sql', 'env.prod', 'volumes.tar.gz'])
+
+    def test_r449_backup_holds_every_data_volume_the_backend_mounts(self):
+        root = pathlib.Path(__file__).resolve().parents[3]
+        backend = (root / 'docker-compose.prod.yml').read_text().split('\n  backend:\n')[1]
+        backend = re.split(r'\n  \w[\w-]*:\n', backend)[0]
+        data = set(re.findall(r'- (\w+):/app/\1$', backend, re.M))
+        self.assertIn('project_rules', data)
+        self.assertEqual(self.run_sh('backup_now').returncode, 0)
+        (tar,) = [c for c in self.calls().splitlines() if '--entrypoint tar' in c]
+        self.assertEqual(set(tar.split(' -cf - ')[1].split()), data)
 
     # ── the render sidecar is optional: its check warns, and never stops a deploy ──
     def test_a_healthy_sidecar_passes_the_render_check_quietly(self):

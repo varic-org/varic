@@ -402,7 +402,7 @@ Each archive holds:
 | File | Contents |
 |---|---|
 | `db.sql` | `pg_dump` of the database (plain SQL, no owner/ACL) |
-| `volumes.tar.gz` | Job logs, chat attachments, extension screenshots (`joblogs/`, `chat_attachments/`, `extension_assets/`) |
+| `volumes.tar.gz` | Chat attachments, extension screenshots, project rules (`chat_attachments/`, `extension_assets/`, `project_rules/`) |
 | `env.prod` | `.env.prod` — **including `CREDENTIAL_ENCRYPTION_KEY`** |
 | `COMMIT` | The git commit that was running (an installed server: its release version) |
 
