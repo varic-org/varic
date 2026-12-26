@@ -37,7 +37,7 @@ const PROBE = [
   'import config, core, devtools, agentbuilder, host_agent.main, llm_core, credentials_core, gunicorn, faster_whisper',
   'mods = [config, core, devtools, agentbuilder, host_agent, llm_core, credentials_core, django, gunicorn, faster_whisper]',
   'import host_agent.scan_unit',
-  'print(json.dumps({"path": sys.path, "files": [m.__file__ for m in mods], "exe": sys.executable, "auditor": bool(host_agent.scan_unit.persona())}))',
+  'print(json.dumps({"path": sys.path, "files": [m.__file__ for m in mods], "exe": sys.executable, "scan": "<<<RULEBOOK>>>" in host_agent.scan_unit.prompt()}))',
 ].join('\n');
 
 // Every child came from the Resources folder, and so did every module the server imports.
@@ -57,8 +57,8 @@ function checkPackaged({ check, spawned, resources, repoRoot }) {
     inside(seen.exe) && entries.every(inside) && !entries.some((p) => p.startsWith(repoRoot)), entries.join(' '));
   check(`packaged: the server's own code, the box agent, Django and the speech package are all imported from the bundle (${seen.files.length} modules)`,
     seen.files.every(inside), seen.files.filter((f) => !inside(f)).join(' '));
-  // The box agent carries the auditor's persona itself: without it no rulebook scan runs.
-  check('packaged: the box agent finds its auditor persona', seen.auditor === true);
+  // The scan's brief is a data file beside the code: without it no rulebook scan runs.
+  check('packaged: the box agent finds its rulebook scan brief', seen.scan === true);
   check('packaged: the UI served is the bundle\'s', server.env.VARIC_FRONTEND_DIST === path.join(resources, 'py', 'frontend', 'dist'));
   check('packaged: the Python the shell named was not used (VARIC_BACKEND_PYTHON)',
     spawned.every((s) => s.command !== process.env.VARIC_BACKEND_PYTHON));
