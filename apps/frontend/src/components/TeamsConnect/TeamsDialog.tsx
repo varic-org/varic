@@ -1,12 +1,13 @@
 // The one place Teams is managed (Integrations › Microsoft Teams). Home: the Team connection and
 // "Who does this?". Setup: `TeamsSetup`'s guided steps.
 import { useEffect, useRef, useState } from 'react'
-import { Box, Button, Flex, Modal, ModalBody, ModalCloseButton, StatusBadge, Text, toaster } from '@varic/ui'
+import { Box, Button, Flex, Link, Modal, ModalBody, ModalCloseButton, StatusBadge, Text, toaster } from '@varic/ui'
 import { ArrowDown } from '@varic/ui/icons'
 import { agentsTriggerService as service } from '../../services/agentsTriggerService'
 import type { ChatScope } from '../../services/agentsTriggerService'
 import type { TeamsConnection } from '../../services/agentsTriggerTypes'
 import { extractError } from '../../utils/apiError'
+import { TEAMS_DOCS } from '../../utils/docs'
 import { Spinner } from '../../pages/DevToolsPage/AgentsLocalTab/threadParts'
 import { Alert, Facts, KindIcon, UI, WhoDoes, copyText } from '../ChatConnect/parts'
 import { ADMIN_NOTE_TOAST, ADMIN_TOAST, FOR_LINE, READ_BODY, SUB, UNAVAILABLE, WHO, adminNote, adminSteps, badge, facts, notListening } from './model'
@@ -79,7 +80,8 @@ export function TeamsDialog({ open, onClose, scope, status, onChanged, start }: 
   else if (status?.connected) body = <Connected s={status} scope={scope} onSetup={setSetup} onChanged={onChanged} />
   else body = <Flex direction="column" gap="8px">
     <Box><Button size="lg" disabled={!status} onClick={() => setSetup(1)}>Set up your Teams bot</Button></Box>
-    <Text fontSize="12px" color="fg.muted">About 5 minutes. You’ll create a bot in Azure, then add it to Teams.</Text></Flex>
+    <Text fontSize="12px" color="fg.muted">About 5 minutes. You’ll create a bot in Azure, then add it to Teams.{' '}
+      <Link href={TEAMS_DOCS} target="_blank" rel="noreferrer" color="accent.solid">Step-by-step guide</Link></Text></Flex>
 
   return <Modal open={open} onOpenChange={o => { if (!o) onClose() }} size="lg" aria-label={title}>
     <ModalBody>

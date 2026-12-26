@@ -8,6 +8,7 @@ import { agentsTriggerService as service } from '../../services/agentsTriggerSer
 import type { ChatScope } from '../../services/agentsTriggerService'
 import type { TeamsConnection, TeamsRefusal } from '../../services/agentsTriggerTypes'
 import { extractError } from '../../utils/apiError'
+import { TEAMS_DOCS } from '../../utils/docs'
 import { Spinner } from '../../pages/DevToolsPage/AgentsLocalTab/threadParts'
 import { Alert, KindIcon, LinkButton, Path, UI, copyText, refusalOf } from '../ChatConnect/parts'
 import { CheckedField, Step } from '../ChatConnect/Stepper'
@@ -67,7 +68,8 @@ export function TeamsSetup({ scope, status, start = 1, onBack, onSaved }: TeamsS
   return <Flex direction="column" gap="12px">
     <Box><LinkButton onClick={onBack}><ArrowLeft size={14} />Microsoft Teams</LinkButton></Box>
     <Box><Flex align="center" gap="8px"><KindIcon kind="cloud" /><Text as="h3" fontWeight={600} fontSize="15px">Team connection</Text></Flex>
-      <Text fontSize="13px" color="fg.muted" mt="2px">{FOR_LINE} · about 5 minutes</Text></Box>
+      <Text fontSize="13px" color="fg.muted" mt="2px">{FOR_LINE} · about 5 minutes ·{' '}
+        <Link href={TEAMS_DOCS} target="_blank" rel="noreferrer" color="accent.solid">Step-by-step guide</Link></Text></Box>
     <Flex gap="8px" align="flex-start" fontSize="13px" color="fg.muted"><Box mt="2px"><Users size={14} /></Box>
       <Text as="span">You need to be able to create app registrations in Microsoft Entra.{' '}
         <LinkButton onClick={copyAdmin}>Send these steps to your IT admin</LinkButton></Text></Flex>
