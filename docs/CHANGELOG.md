@@ -16,6 +16,64 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 3.0.0 — 2026-12-26
+
+Workstreams built by chatting, agents in Microsoft Teams, and tickets and the runner removed
+
+**Before you update a server:** this release permanently deletes tickets and their runs,
+workstreams that were built from tickets, lessons, Knowledge entries, built-in workflows and
+workflows started from Slack. Copy out anything you want to keep first. `varic update` takes a
+backup before it changes the database, and `varic rollback` puts that backup back; everything
+written after the update is then lost. Update the server before the desktop app: a 2.x app
+cannot open a 3.0.0 server, and a 3.0.0 app cannot open a 2.x server. Then reinstall each
+worker from its Reinstall command.
+
+### Added
+- Build a workstream by chatting. Each reply that changes files is saved as a step you can review
+  or revert, and Ship opens a pull request or moves your local branch. You choose whether risky
+  steps ask first.
+- Agents answer in Microsoft Teams. Connect your own Teams bot in Integrations, in a Cloud
+  workspace. Agents answer mentions and direct messages in the thread, can follow a channel
+  without a mention, and read files sent in a direct message. A ready-made Teams helper is
+  included.
+- Limit a connection to chosen people and agents. Everyone else cannot use it, and answers built
+  from it are hidden from them. Cloud workspaces only.
+- A ready-made PR reviewer agent comments on each pull request.
+- Agents can start when a label is added to a pull request, or when a review is asked of the
+  account the workspace acts as.
+- Owners and admins see each agent's usage by person, Slack included. Showing Slack members'
+  email needs the optional `users:read.email` permission and a reinstall of the Slack app.
+
+### Changed
+- Each project and workspace has one model, which replaces the harness. Every picker opens on it,
+  and any other model can still be picked anywhere. Your current choice is carried over.
+- A project's rules are one text of up to 6,000 characters. Every coding turn reads it. The
+  scanned and personal rulebooks are joined into it on update; a longer result is kept in full,
+  and must be shortened the next time you save it.
+- Chrome extension builds run on an Extension builder agent, which opens the pull request.
+  Extension 1.0.8.
+- A project starts with no workflows, and every workflow can be edited and deleted.
+- Stopping a workflow run also stops the model call it is waiting on.
+
+### Fixed
+- Old server images are removed after an update on Docker's containerd image store. They filled
+  the disk.
+- Workspace AI Chat opens on the workspace's chat when you leave a project whose chat list is
+  still loading.
+- The full GitHub repository list scrolls in its own box, and stays readable when you hover it.
+
+### Removed
+- Tickets, the ticket board and the runner. The public ticket and runner API routes and runner
+  tokens are gone with them.
+- AI Chat's Plan, Review and Extract.
+- Lessons, the Knowledge section and harnesses.
+- Slack in workflows. Slack mentions and messages start agents only.
+- The coding step in workflows, and the steps that create a Varic ticket or wait for one.
+
+### Security
+- An agent that tries to open Varic's own private files on a worker is refused, and agents are
+  told not to describe the server they run on.
+
 ## 2.0.1 — 2026-12-22
 
 Pull requests opened as Varic, and GitHub set up once per workspace
