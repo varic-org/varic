@@ -191,13 +191,7 @@ def _open(turn, args) -> str | dict:
         raise ValueError('Open pull requests with the open_pull_request tool, from your folder.')
     base = str(args.get('base') or '').strip() or _base(ctx, repo, token)
     given = _own_words(str(args.get('body') or ''))
-    # Named once: an agent that already wrote the key (often as a link) is not echoed.
-    line = (
-        key
-        and not re.search(rf'(?<![A-Za-z0-9]){re.escape(key)}(?!\d)', given)
-        and (f'Implements {key}')
-    )
-    body = '\n\n'.join(filter(None, [given, line]))
+    body = naming_ticket(given, key)
     resp = open_pr(repo, token, title=named['pr_title'], head=branch, base=base, body=body)
     if resp.status_code != 201:
         said = agents_github._json(resp)[:600]
@@ -223,6 +217,14 @@ def _own_words(body: str) -> str:
     while found := _BYLINE.search(body):
         body = body[: found.start()].rstrip(' \t\n-_*')
     return body
+
+
+def naming_ticket(body: str, key: str) -> str:
+    """The pull request description `body`, saying which ticket it implements. Said once: a body
+    that already names the key (often as a link) stays as it is."""
+    if not key or re.search(rf'(?<![A-Za-z0-9]){re.escape(key)}(?!\d)', body):
+        return body
+    return '\n\n'.join(filter(None, [body, f'Implements {key}']))
 
 
 def open_pr(repo, token, *, title, head, base, body):

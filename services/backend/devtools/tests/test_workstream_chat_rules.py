@@ -13,7 +13,7 @@ from .. import (
     workstream_chat,
 )
 from ..models import Agent, AgentTurn, RunSession
-from .workstream_chat_case import PR, ChatCase, _Resp
+from .workstream_chat_case import API, PR, ChatCase, _Resp
 
 
 class ChatWorkstreamRules(ChatCase):
@@ -62,7 +62,24 @@ class ChatWorkstreamRules(ChatCase):
             mock.patch.object(agents_issues.requests, 'post', return_value=_Resp(201, {'html_url': PR})) as post,
         ):  # fmt: skip
             self.settle({'shipped': {'sha': 'c' * 40, 'pushed': True}})
-        self.assertEqual(post.call_args.kwargs['json']['title'], 'KAN-7 Dark mode')
+        sent = post.call_args.kwargs['json']
+        self.assertEqual(sent['title'], 'KAN-7 Dark mode')
+        self.assertEqual(sent['body'], '- add c\n\nImplements KAN-7')
+
+    def test_shipping_again_keeps_the_ticket_in_the_open_pull_requests_description(self):
+        self.project.github_repo = 'o/r'
+        self.project.save(update_fields=['github_repo'])
+        self.token = 'ghp_tok'
+        build = self.create(target_branch='main', issue_key='KAN-7').json()['build']
+        self.step(build, 'a\nb\n', 'add b')
+        self.client.post(self.urls(build)[1])
+        there = {'url': API, 'html_url': PR, 'body': '- an older step'}
+        with (
+            mock.patch.object(agents_issues.requests, 'get', return_value=_Resp(200, [there])),
+            mock.patch.object(agents_issues.requests, 'patch') as patch,
+        ):  # fmt: skip
+            self.settle({'shipped': {'sha': 'c' * 40, 'pushed': True}})
+        self.assertEqual(patch.call_args.kwargs['json'], {'body': '- add b\n\nImplements KAN-7'})
 
     def test_a_message_waits_for_a_model_to_be_picked_and_for_a_revert_or_ship_to_end(self):
         build = self.create(picked='').json()['build']

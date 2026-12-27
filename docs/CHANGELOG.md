@@ -17,6 +17,8 @@ Fixed, Removed, Security.
 ## Unreleased
 
 ### Fixed
+- The pull request a workstream opens names its linked ticket in the description, not only in
+  the title.
 - A new workstream opens on the project's model. It asked for one to be chosen first.
 
 ## 3.0.0 — 2026-12-26

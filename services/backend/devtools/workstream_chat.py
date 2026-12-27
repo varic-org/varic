@@ -409,12 +409,14 @@ def _pull_request(stream: RunSession, job: dict, ctx) -> tuple[str, str]:
     repo, branch, token = job['repo'], job['branch'], agents_github.token(ctx)
     try:
         agent = Agent.objects.get(project_id=stream.project_id, template=TEMPLATE)
+        named = issue_key_rule.chat_names(stream)
+        body = agents_issues.naming_ticket(_steps(stream, agent), named['key'])
         if pr := agents_issues.open_pr_of(repo, token, branch):
-            agents_issues.describe_pr(pr, token, _steps(stream, agent))
+            agents_issues.describe_pr(pr, token, body)
             return pr['html_url'], ''
         base = stream.target_branch or agents_issues._base(ctx, repo, token)
-        resp = agents_issues.open_pr(repo, token, title=issue_key_rule.chat_names(stream)['pr_title'], head=branch,
-                                     base=base, body=_steps(stream, agent))  # fmt: skip
+        resp = agents_issues.open_pr(repo, token, title=named['pr_title'], head=branch,
+                                     base=base, body=body)  # fmt: skip
     except (requests.RequestException, ValueError):
         return '', f'Pushed {branch}, but GitHub could not be reached to open the pull request. Ship again to retry.'  # fmt: skip
     if resp.status_code != 201:
