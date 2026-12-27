@@ -56,4 +56,9 @@ test('a workstream with no model yet opens on the project’s, and on no other',
   assert.deepEqual(await opens('gpt-x', ['anthropic', 'openai']), [{ provider: 'openai', model: 'gpt-x', effort: '' }])
   assert.deepEqual(await opens('', ['anthropic', 'openai']), [], 'a project with no model: the person picks')
   assert.deepEqual(await opens('gpt-x', ['anthropic']), [], 'its provider is not connected: never another model in its place')
+  const gateway = 'openrouter/moonshotai/kimi-x'
+  assert.deepEqual(await opens(gateway, ['anthropic', 'openrouter']), [{ provider: 'openrouter', model: 'moonshotai/kimi-x', effort: '' }], 'a gateway’s model, which no list holds')
+  assert.deepEqual(await opens('openai/gpt-new', ['openai']), [{ provider: 'openai', model: 'gpt-new', effort: '' }], 'a typed id')
+  assert.deepEqual(await opens(gateway, ['anthropic']), [], 'the gateway is not connected: the person picks')
+  assert.deepEqual(await opens('gone-model', ['anthropic', 'openai']), [], 'an id that names no provider: the person picks')
 })

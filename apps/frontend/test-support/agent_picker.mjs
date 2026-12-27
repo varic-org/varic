@@ -10,6 +10,7 @@ export async function agentModels({ rows = [], held = [], sources = {}, cloud = 
   return load(`${DIR}agentModels.ts`, {
     '../../../components/modelCatalog': await loadTs('../src/components/modelCatalog.ts'),
     '../../../components/ModelPicker/catalog': { UNTESTED: 'untested' },
+    '../../../components/ModelPicker/typedId': await loadTs('../src/components/ModelPicker/typedId.ts'),
     '../../../components/ConnectProvider/held': { heldProviders: async (...a) => { asked.push(a); return held } },
     '../../../providers/registry': await loadTs('../src/providers/registry.ts'),
     '../../../utils/keyLookup': await loadTs('../src/utils/keyLookup.ts'),

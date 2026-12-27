@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react'
 import type { ModelPickerProps } from '../../../components/ModelPicker'
 import { UNTESTED } from '../../../components/ModelPicker/catalog'
+import { splitTyped } from '../../../components/ModelPicker/typedId'
 import { toCatalogModels } from '../../../components/modelCatalog'
 import type { CatalogModel } from '../../../components/modelCatalog'
 import type { ProviderConnect } from '../../../components/ConnectProvider'
@@ -95,13 +96,17 @@ export function useAgentModelPicker({ scope, projectId, workspaceId, value, onCh
   }, [pi, value.model, first?.id, disabled, enabled])
   // The scope's model, else the first ready one; its provider's, when one is already set (the
   // only login here).
-  const fits = (m: CatalogModel) => (value.provider ? m.provider === value.provider : !!list.connected?.includes(m.provider))
-    && !!prefill?.(m.provider, m.id === list.model) && !m.capabilities.includes(UNTESTED)
-  const ready = prefill && !value.model
-    ? [...all.filter(m => m.id === list.model), ...all].find(fits) : undefined
+  const fits = (provider: string, scopes: boolean) => (value.provider ? provider === value.provider : !!list.connected?.includes(provider))
+    && !!prefill?.(provider, scopes)
+  const row = [...all.filter(m => m.id === list.model), ...all].find(m => fits(m.provider, m.id === list.model) && !m.capabilities.includes(UNTESTED))
+  // The scope's model may be one no list holds: a gateway's, or a typed id.
+  const typed = byId.has(list.model) ? null : splitTyped(list.model)
+  const ready = !prefill || value.model ? undefined
+    : typed && fits(typed.provider, true) ? { provider: typed.provider, model: typed.id }
+      : row && { provider: row.provider, model: own(row) }
   useEffect(() => {
-    if (enabled && ready && !disabled) onPrefill({ provider: ready.provider, model: own(ready), effort: '' })
-  }, [ready?.id, disabled, enabled])
+    if (enabled && ready && !disabled) onPrefill({ ...ready, effort: '' })
+  }, [ready?.provider, ready?.model, disabled, enabled])
   return { size, models: all, ariaLabel: 'Model', disabled: disabled || (!all.length && !gateway), connect,
     onlyProvider: lockProvider ? value.provider : undefined,
     connectedProviders: list.connected, providerSources: list.sources,
