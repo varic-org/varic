@@ -16,6 +16,9 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+### Fixed
+- A new workstream opens on the project's model. It asked for one to be chosen first.
+
 ## 3.0.0 — 2026-12-26
 
 Workstreams built by chatting, agents in Microsoft Teams, and tickets and the runner removed

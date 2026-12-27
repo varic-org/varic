@@ -43,3 +43,17 @@ test('a failed turn says nothing was changed from the tools that turn had, not t
   assert.match(said(['read', 'write'], ['read']), /can’t edit files/)
   assert.doesNotMatch(said(['read'], ['read', 'edit']), /can’t edit files/)
 })
+
+test('a workstream with no model yet opens on the project’s, and on no other', async () => {
+  const opens = async (model, held) => {
+    const saved = []
+    const { TurnComposer } = await load(`${DIR}TurnComposer.tsx`, { ...(await modules()), './agentModels': await agentModels({ rows: ROWS, held, model }) })
+    const h = mount(TurnComposer, { agent: agent({ template: 'workstream', provider: '', model: '' }), blocked: '',
+      onUpdate: async p => { saved.push(p) }, onSend: async () => {} })
+    await h.settle()
+    return saved
+  }
+  assert.deepEqual(await opens('gpt-x', ['anthropic', 'openai']), [{ provider: 'openai', model: 'gpt-x', effort: '' }])
+  assert.deepEqual(await opens('', ['anthropic', 'openai']), [], 'a project with no model: the person picks')
+  assert.deepEqual(await opens('gpt-x', ['anthropic']), [], 'its provider is not connected: never another model in its place')
+})

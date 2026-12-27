@@ -42,8 +42,9 @@ interface AgentModelsArgs {
   /** False while the picker is not drawn: nothing is fetched. */
   enabled?: boolean
   /** With no model yet, pick the scope's model, else the first connected model, whose provider
-   *  this says is ready (a blank new agent starts on a named model, R740). */
-  prefill?: (provider: string) => boolean
+   *  this says is ready (a blank new agent starts on a named model, R740). It is told whether
+   *  the model asked about is the scope's own. */
+  prefill?: (provider: string, scopes: boolean) => boolean
   /** Told instead of `onChange` when the model was picked by `prefill`, not by a person. */
   onPrefill?: (pick: AgentPick) => void
 }
@@ -95,7 +96,7 @@ export function useAgentModelPicker({ scope, projectId, workspaceId, value, onCh
   // The scope's model, else the first ready one; its provider's, when one is already set (the
   // only login here).
   const fits = (m: CatalogModel) => (value.provider ? m.provider === value.provider : !!list.connected?.includes(m.provider))
-    && !!prefill?.(m.provider) && !m.capabilities.includes(UNTESTED)
+    && !!prefill?.(m.provider, m.id === list.model) && !m.capabilities.includes(UNTESTED)
   const ready = prefill && !value.model
     ? [...all.filter(m => m.id === list.model), ...all].find(fits) : undefined
   useEffect(() => {

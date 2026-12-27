@@ -59,11 +59,11 @@ export function TurnComposer({ agent, onUpdate, blocked, disabled, working, star
     finally { setSettingUp(false) }
   }
   const [busy, setBusy] = useState(false)
-  // A workstream's builder is made without a model, and none is picked for the person: a message
-  // goes only once they chose one, so no reply runs on a model they did not pick.
+  // A workstream's builder is made without a model: it opens on the project's, and on no other. A
+  // message goes only once the picker names one, so no reply runs on a model the person cannot see.
   const built = agent.template === 'workstream'
   const picker = useAgentModelPicker({ scope: agentScope(agent), projectId: agent.project_id, workspaceId: agent.workspace_id ?? null, lockProvider: !built,
-    enabled: !blocked || built, disabled: busy, value: { provider: agent.provider, model: agent.model, effort: agent.effort ?? '' }, onChange: p => void onUpdate(p) })
+    prefill: built ? (_, scopes) => scopes : undefined, enabled: !blocked || built, disabled: busy, value: { provider: agent.provider, model: agent.model, effort: agent.effort ?? '' }, onChange: p => void onUpdate(p) })
   const unnamed = built && !agent.model
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
