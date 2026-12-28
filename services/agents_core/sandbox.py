@@ -43,7 +43,7 @@ class Unavailable(RuntimeError):
 
 
 def relay_names(internet):
-    """(network, relay container) of this agent: one computer runs an agent per Local workspace,
+    """(network name stem, relay container) of this agent: one computer runs an agent per Local workspace,
     each with its own `RUN_DIR`, and a relay reaches only the agent that started it."""
     own = hashlib.sha256(str(RUN_DIR).encode()).hexdigest()[:10]
     kind = '-net' if internet else ''
@@ -237,22 +237,21 @@ net.createServer(c=>{c.on('error',()=>{});c.once('data',buf=>{c.pause();
 
 
 def relay(rt, image_tag, internet):
-    """Docker Desktop: the relay dials the host's loopback through its VM (host-gateway). Linux: it
+    """The network of a new run, with the relay on it, started when it is not up.
+
+    Docker Desktop: the relay dials the host's loopback through its VM (host-gateway). Linux: it
     dials the proxy's unix socket, bind-mounted from RUN_DIR, because a host firewall (ufw) drops a
     container's connection to a host port."""
     with _RELAY:
-        return _relay(rt, image_tag, internet)
-
-
-def _create(rt, network):
-    fmt = [rt.bin, 'version', '--format', '{{.Server.Version}}']
-    argv = sandbox_net.create_argv(
-        rt, network, lambda: _run(fmt, capture_output=True, text=True).stdout
-    )
-    if not argv:
-        raise Unavailable('The sandbox needs Docker 28 or newer: update Docker on this ' + (
-            'worker.' if ON_BOX else 'computer, or turn off Run in a sandbox for this agent.'))  # fmt: skip
-    _run(argv, capture_output=True, check=True)
+        base, name = _relay(rt, image_tag, internet)
+        try:
+            return sandbox_net.open_run(rt, _run, base, name, RELAY_HOST)
+        except sandbox_net.TooOld:
+            raise Unavailable('The sandbox needs Docker 28 or newer: update Docker on this ' + (
+                'worker.' if ON_BOX else 'computer, or turn off Run in a sandbox for this agent.')) from None  # fmt: skip
+        except sandbox_net.NoRoom as exc:
+            raise Unavailable(f'The sandbox could not get a network ({exc}). If there are too many, '
+                              f'run "{rt.bin} network prune" to remove unused ones.') from None  # fmt: skip
 
 
 def _relay(rt, image_tag, internet):
@@ -265,22 +264,20 @@ def _relay(rt, image_tag, internet):
         port = proxy.port()
         up, generation = f"{port},'{HOST}'", f'{network}-{port}'
         reach = ['--add-host', f'{HOST}:host-gateway']
-    if _run([rt.bin, 'network', 'inspect', network], capture_output=True).returncode:
-        _create(rt, network)
     fmt = '{{index .Config.Labels "varic.agent.relay"}} {{.State.Running}}'
     now = _run([rt.bin, 'inspect', '-f', fmt, name], capture_output=True, text=True).stdout.strip()
     if now == f'{generation} true':
-        return network
+        return network, name
     _run([rt.bin, 'rm', '-f', name], capture_output=True)
+    sandbox_net.sweep(rt, _run, network, name)
     script = RELAY_JS % (up, int(internet), RELAY_PORT)
     _run([rt.bin, 'run', '-d', '--name', name, '--label', f'varic.agent.relay={generation}',
           *cage_argv.hardening_args(pids=128, mem_mb=256, cpus='1', tmp_mb=16),
           '--network', 'podman' if rt.name == 'podman' else 'bridge', *reach,
           image_tag, 'node', '-e', script],
          capture_output=True, check=True)  # fmt: skip
-    _run([rt.bin, 'network', 'connect', '--alias', RELAY_HOST, network, name],
-         capture_output=True, check=True)  # fmt: skip
-    return network
+    sandbox_net.rejoin(rt, _run, name, RELAY_HOST)
+    return network, name
 
 
 def _git_config(folder, key):
@@ -416,8 +413,12 @@ class Box:
 
     def close(self):
         proxy.revoke(self.token)
-        if self.name:
-            _run([self.rt.bin, 'rm', '-f', self.name], capture_output=True, timeout=30)
+        try:
+            if self.name:
+                _run([self.rt.bin, 'rm', '-f', self.name], capture_output=True, timeout=30)
+        finally:
+            with _RELAY:
+                sandbox_net.close_run(self.rt, _run, self.network, relay_names(self.internet)[1])
 
 
 def _json_swap(v, swap):

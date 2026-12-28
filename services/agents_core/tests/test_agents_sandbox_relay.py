@@ -1,4 +1,3 @@
-import subprocess
 import threading
 import time
 import unittest
@@ -12,100 +11,158 @@ class Rt:
     bin, name = 'docker', 'docker'
 
 
-class RelayTests(unittest.TestCase):
-    def test_turns_starting_together_start_one_relay(self):
-        state, errors, started = {'net': False, 'relay': ''}, [], []
+class Docker:
+    """A container runtime's networks and containers, as `sandbox._run` sees them."""
 
-        def run(argv, **kw):
-            time.sleep(0.02)
-            if argv[1:3] == ['network', 'inspect']:
-                return SimpleNamespace(returncode=0 if state['net'] else 1)
-            if argv[1:3] == ['network', 'create']:
-                if state['net']:
-                    raise subprocess.CalledProcessError(1, argv)
-                state['net'] = True
-            if argv[1] == 'version':
-                return SimpleNamespace(stdout='29.1.0', returncode=0)
-            if argv[1] == 'inspect':
-                return SimpleNamespace(stdout=state['relay'], returncode=0)
-            if argv[1] == 'rm':
-                state['relay'] = ''
-            if argv[1] == 'run':
+    def __init__(self, version='29.1.0', full=False):
+        self.version, self.full = version, full
+        self.nets, self.up, self.on, self.calls = {}, {}, {}, []
+
+    def __call__(self, argv, **kw):
+        self.calls.append(argv[1:])
+        code, out = 0, ''
+        match argv[1:]:
+            case ['version', *_]:
+                out = self.version
+            case ['network', 'create', *_]:
+                code, name = int(self.full), argv[-1]
+                if not self.full:
+                    label = argv[argv.index('--label') + 1] if '--label' in argv else ''
+                    self.nets[name], self.on[name] = label, set()
+            case ['network', 'connect', '--alias', _, net, box]:
+                self.on[net].add(box)
+            case ['network', 'disconnect', '-f', net, box]:
+                self.on[net].discard(box)
+            case ['network', 'rm', net]:
+                code = int(net not in self.nets or bool(self.on[net]))
+                if not code:
+                    del self.nets[net], self.on[net]
+            case ['network', 'ls', '--filter', want, *_]:
+                out = '\n'.join(n for n, label in self.nets.items() if want == f'label={label}')
+            case ['inspect', *_]:
+                out = self.up.get(argv[-1], '')
+            case ['rm', '-f', box]:
+                self.up.pop(box, '')
+                for boxes in self.on.values():
+                    boxes.discard(box)
+            case ['run', *_]:
+                time.sleep(0.02)
                 label = argv[argv.index('--label') + 1].split('=', 1)[1]
-                state['relay'] = f'{label} true'
-                started.append(label)
-            return SimpleNamespace(returncode=0, stdout='')
+                self.up[argv[argv.index('--name') + 1]] = f'{label} true'
+        return SimpleNamespace(returncode=code, stdout=out, stderr='all pools are used' * code)
+
+    def started(self):
+        return [c for c in self.calls if c[0] == 'run']
+
+
+class RelayTests(unittest.TestCase):
+    def setUp(self):
+        self.docker = Docker()
+        for p in (
+            patch.object(sandbox, '_run', side_effect=lambda *a, **kw: self.docker(*a, **kw)),
+            patch.object(sandbox.proxy, 'port', return_value=5555),
+            patch.object(sandbox.proxy, 'unix_socket'),
+            patch.dict(sandbox_net.OPEN, clear=True),
+        ):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def box(self, internet=True, rt=None):
+        rt = rt or Rt()
+        return sandbox.Box(
+            rt, 'img', 't', None, '', sandbox.relay(rt, 'img', internet), internet
+        )  # fmt: skip
+
+    def test_runs_starting_together_share_one_relay_and_no_network(self):
+        boxes, errors = [], []
 
         def turn():
             try:
-                sandbox.relay(Rt(), 'img', True)
+                boxes.append(self.box())
             except Exception as exc:
                 errors.append(exc)
 
-        with patch.object(sandbox, '_run', side_effect=run), \
-                patch.object(sandbox.proxy, 'port', return_value=5555), \
-                patch.object(sandbox.proxy, 'unix_socket'):  # fmt: skip
-            threads = [threading.Thread(target=turn) for _ in range(4)]
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join()
-        self.assertEqual((errors, len(started)), ([], 1))
-        self.assertTrue(state['relay'].endswith(' true'))
+        threads = [threading.Thread(target=turn) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual((errors, len(self.docker.started())), ([], 1))
+        self.assertEqual(len({b.network for b in boxes}), 4)
+        relay = sandbox.relay_names(True)[1]
+        self.assertEqual([self.docker.on[b.network] for b in boxes], [{relay}] * 4)
+
+    def test_the_relay_answers_to_its_name_on_every_runs_network(self):
+        for box in (self.box(), self.box()):
+            self.assertIn(
+                ['network', 'connect', '--alias', sandbox.RELAY_HOST, box.network,
+                 sandbox.relay_names(True)[1]], self.docker.calls)  # fmt: skip
+
+    def test_a_run_that_ends_takes_its_network_and_no_other(self):
+        one, two = self.box(), self.box()
+        one.close()
+        self.assertEqual(list(self.docker.nets), [two.network])
+        two.close()
+        two.close()
+        self.assertEqual(self.docker.nets, {})
+
+    def test_a_network_this_process_did_not_open_is_never_removed(self):
+        self.docker.nets['theirs'], self.docker.on['theirs'] = '', set()
+        sandbox.Box(Rt(), 'img', 't', None, '', 'theirs', True).close()
+        self.assertIn('theirs', self.docker.nets)
+
+    def test_a_relay_started_again_is_back_on_the_runs_still_going(self):
+        going = self.box()
+        relay = sandbox.relay_names(True)[1]
+        self.docker(['docker', 'rm', '-f', relay])
+        self.box()
+        self.assertEqual(self.docker.on[going.network], {relay})
+
+    def test_a_new_process_removes_what_an_ended_one_left_and_the_shared_network(self):
+        left, other = self.box().network, self.box(internet=False).network
+        base = sandbox.relay_names(True)[0]
+        self.docker.nets[base], self.docker.on[base] = '', set()
+        sandbox_net.OPEN.clear()
+        with patch.object(sandbox.proxy, 'port', return_value=6666), \
+                patch.object(sandbox.os, 'getpid', return_value=1):  # fmt: skip
+            new = self.box()
+        self.assertEqual(set(self.docker.nets), {new.network, other})
+        self.assertNotEqual(new.network, left)
 
     def test_two_agents_on_one_computer_never_touch_each_others_relay(self):
-        up, removed = {}, []
+        for port, root in ((5555, '/d/box/1'), (6666, '/d/box/2'), (5555, '/d/box/1')):
+            with patch.object(sandbox.proxy, 'port', return_value=port), \
+                    patch.object(sandbox, 'RUN_DIR', sandbox.Path(root)):  # fmt: skip
+                self.box()
+        self.assertEqual((len(self.docker.up), len(self.docker.started())), (2, 2))
+        self.assertEqual(len(self.docker.nets), 3)
 
-        def run(argv, **kw):
-            if argv[1] == 'inspect':
-                return SimpleNamespace(stdout=up.get(argv[-1], ''), returncode=0)
-            if argv[1] == 'rm':
-                removed.extend([argv[-1]] if up.pop(argv[-1], '') else [])
-            if argv[1] == 'run':
-                label = argv[argv.index('--label') + 1].split('=', 1)[1]
-                up[argv[argv.index('--name') + 1]] = f'{label} true'
-            return SimpleNamespace(returncode=0, stdout='')
+    def test_no_room_for_another_network_says_so(self):
+        self.docker.full = True
+        with self.assertRaisesRegex(sandbox.Unavailable, 'all pools are used.*network prune'):
+            self.box()
+        self.assertEqual(sandbox_net.OPEN, {})
 
-        networks = []
-        with patch.object(sandbox, '_run', side_effect=run), \
-                patch.object(sandbox.proxy, 'unix_socket'):  # fmt: skip
-            for port, root in ((5555, '/d/box/1'), (6666, '/d/box/2'), (5555, '/d/box/1')):
-                with patch.object(sandbox.proxy, 'port', return_value=port), \
-                        patch.object(sandbox, 'RUN_DIR', sandbox.Path(root)):  # fmt: skip
-                    networks.append(sandbox.relay(Rt(), 'img', True))
-        self.assertEqual((removed, len(up), networks[0] == networks[2]), ([], 2, True))
-        self.assertNotEqual(networks[0], networks[1])
-
-    def network(self, name, version='', there=False):
-        """The `network create` argv of a relay's start, or None when the network was there."""
-        made = []
-
-        def run(argv, **kw):
-            if argv[1:3] == ['network', 'create']:
-                made.append(argv)
-            return SimpleNamespace(
-                returncode=int(argv[1:3] == ['network', 'inspect'] and not there),
-                stdout=version if argv[1] == 'version' else '',
-            )
-
-        rt = SimpleNamespace(bin=name, name=name)
-        with patch.object(sandbox, '_run', side_effect=run), \
-                patch.object(sandbox.proxy, 'port', return_value=5555), \
-                patch.object(sandbox.proxy, 'unix_socket'):  # fmt: skip
-            sandbox.relay(rt, 'img', True)
-        return made[0] if made else None
+    def created(self, name):
+        self.box(rt=SimpleNamespace(bin=name, name=name))
+        return next(c for c in self.docker.calls if c[:2] == ['network', 'create'])
 
     def test_on_docker_the_computer_has_no_address_on_the_sandbox_network(self):
-        argv = self.network('docker', '28.0.4\n')
+        argv = self.created('docker')
         self.assertIn('--internal', argv)
         self.assertEqual(argv[argv.index('-o') + 1], sandbox_net.ISOLATED)
-        self.assertNotIn('-o', self.network('podman'))
-        self.assertIsNone(self.network('docker', '28.0.4', there=True))
+
+    def test_podman_has_no_such_option(self):
+        argv = self.created('podman')
+        self.assertIn('--internal', argv)
+        self.assertNotIn('-o', argv)
 
     def test_a_docker_that_cannot_isolate_the_network_is_refused(self):
         for version in ('27.5.1', '26.1.4', '20.10.24+dfsg1', '', '<no value>'):
             for on_box, says in ((True, 'on this worker'), (False, 'turn off Run in a sandbox')):
+                self.docker = Docker(version)
                 with self.subTest(version=version, on_box=on_box), \
                         patch.object(sandbox, 'ON_BOX', on_box), \
                         self.assertRaisesRegex(sandbox.Unavailable, f'Docker 28.*{says}'):  # fmt: skip
-                    self.network('docker', version)
+                    self.box()
+                self.assertEqual(self.docker.nets, {})
