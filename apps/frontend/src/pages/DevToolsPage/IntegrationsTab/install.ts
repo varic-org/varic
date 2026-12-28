@@ -11,7 +11,7 @@ import type { ConnectionScope } from '../../../services/connectionService'
 import { isWorkspaceScope } from '../../../services/devtoolsService'
 import type { Connection } from '../../../services/connectionTypes'
 import { BY_ADDRESS_ID, byAddressConfig, parseHeaders } from './byAddress'
-import { integrationOf } from './catalog'
+import { askedFields, integrationOf } from './catalog'
 import type { CatalogEntry } from './catalog'
 
 export interface WriteResult {
@@ -69,7 +69,7 @@ export async function writeConnection(
   // decides its driver.
   const public_config: Record<string, string> = { ...(entry.preset ?? {}) }
   const secrets: Record<string, string> = {}
-  for (const f of entry.fields) {
+  for (const f of askedFields(entry.fields, values)) {
     const v = String(values[f.key] ?? '').trim()
     if (!v) continue
     if (f.secret) secrets[f.key] = v

@@ -148,6 +148,7 @@ const writeConnection = async ({
     // here the save is only the save.
     sendInstalling: (send) => send(),
     integrationOf: (e) => e.writes ?? e.key ?? e.id,
+    askedFields: (fields) => fields,
     connectionService: {
       list: (pid, integration) => {
         calls.push({ name: 'list', args: [pid, integration] })
@@ -298,6 +299,7 @@ test('an unreadable list does not block a save — it cannot prove a clash', asy
     sendInstalling: (send) => send(),
     values: { token: 'ghp_secret' },
     integrationOf: (e) => e.writes ?? e.key ?? e.id,
+    askedFields: (fields) => fields,
     devtoolsService: { putCredentials: () => Promise.resolve({}) },
     connectionService: {
       list: () => Promise.reject(new Error('502')),

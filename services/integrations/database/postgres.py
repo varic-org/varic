@@ -19,6 +19,7 @@ The driver is imported on first use only: the desktop runtime must load without 
 say what is missing.
 """
 
+from . import tls
 from .base import (
     NO_SUCH_DATABASE,
     SIGN_IN_REFUSED,
@@ -51,16 +52,24 @@ def _driver():
 def connect(public_config, secret, timeout_s, read_only):
     # The address the cloud plane judged (`live._connect`); libpq keeps `host` for TLS.
     pinned = {'hostaddr': public_config['hostaddr']} if public_config.get('hostaddr') else {}
-    conn = _driver().connect(
-        host=(public_config.get('host') or '').strip(),
+    dial = {
+        'host': (public_config.get('host') or '').strip(),
         **pinned,
-        port=port_of(public_config, _PORT),
-        dbname=public_config.get('database'),
-        user=public_config.get('user'),
-        password=secret.get('password'),
-        connect_timeout=8,
-        options=f'-c statement_timeout={int(timeout_s * 1000)}',
-    )
+        'port': port_of(public_config, _PORT),
+        'dbname': public_config.get('database'),
+        'user': public_config.get('user'),
+        'password': secret.get('password'),
+        'connect_timeout': 8,
+        'options': f'-c statement_timeout={int(timeout_s * 1000)}',
+    }
+    if tls.required(public_config):
+        with tls.root_file(public_config) as roots:
+            # GSS off: libpq would take a GSS-encrypted session as enough and check no certificate.
+            conn = _driver().connect(
+                **dial, sslmode='verify-full', sslrootcert=roots, gssencmode='disable'
+            )
+    else:
+        conn = _driver().connect(**dial)
     if read_only:
         conn.set_session(readonly=True, autocommit=False)
     return conn
@@ -101,7 +110,11 @@ def refusal(exc, timeout_s):
     if code:  # a server-side error at query time: SQL context, no connection detail
         return f'database error: {first_line(exc)[:200]}'
     if type(exc).__name__ == 'OperationalError':  # connect() failed: no code, a leaky line
-        low = first_line(exc).lower()
+        low = str(exc).lower()
+        if 'does not support ssl' in low:
+            return tls.NO_ENCRYPTION
+        if 'certificate verify failed' in low or 'server certificate' in low:
+            return tls.UNVERIFIED
         if 'password authentication failed' in low:
             return SIGN_IN_REFUSED
         if 'database' in low and 'does not exist' in low:

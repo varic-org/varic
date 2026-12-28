@@ -57,6 +57,9 @@ The driver is imported on first use only: the desktop runtime must load without 
 what is missing.
 """
 
+import ssl
+
+from . import tls
 from .base import (
     DUPLICATE_COLUMN,
     NO_PRIVILEGE,
@@ -83,6 +86,7 @@ _SIGN_IN = (1045, 1130, 1129)  # wrong password; this host may not connect / is 
 _NO_DATABASE = (1049,)
 _NO_PRIVILEGE = (1044, 1142, 1143, 1370)  # database / table / column / routine access denied
 _UNREACHABLE = (2003, 2005, 2006, 2013)
+_NO_ENCRYPTION = (2026,)  # the client requires TLS and the server's handshake offers none
 _TIMED_OUT = (3024, 1969)  # MySQL's MAX_EXECUTION_TIME; MariaDB's max_statement_time
 # 1792: a locking read inside the transaction; 1568: a mode change while it is open; 3954:
 # `SELECT … INTO OUTFILE/DUMPFILE/@var` — INTO cannot sit inside the read-only wrap.
@@ -110,6 +114,7 @@ def _statement_timeout(conn, timeout_s):
 
 
 def connect(public_config, secret, timeout_s, read_only):
+    encryption = {'ssl': tls.context(public_config)} if tls.required(public_config) else {}
     conn = _driver().connect(
         # The address the cloud plane judged (`live._connect`), else the name.
         host=public_config.get('hostaddr') or (public_config.get('host') or '').strip(),
@@ -121,6 +126,7 @@ def connect(public_config, secret, timeout_s, read_only):
         read_timeout=timeout_s + _CLIENT_GRACE_S,
         write_timeout=timeout_s + _CLIENT_GRACE_S,
         autocommit=False,
+        **encryption,
     )
     try:
         with conn.cursor() as cur:
@@ -170,7 +176,12 @@ def refusal(exc, timeout_s):
     socket error carries an errno there instead and is the server not answering."""
     if isinstance(exc, OSError):
         return UNREACHABLE
+    # PyMySQL wraps a failed TLS handshake in its generic 2003, the reason kept beside it.
+    if isinstance(getattr(exc, 'original_exception', None), ssl.SSLCertVerificationError):
+        return tls.UNVERIFIED
     code = exc.args[0] if exc.args and isinstance(exc.args[0], int) else None
+    if code in _NO_ENCRYPTION:
+        return tls.NO_ENCRYPTION
     if code in _TIMED_OUT:
         return timed_out(timeout_s)
     if code in _SIGN_IN:

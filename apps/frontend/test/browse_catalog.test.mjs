@@ -93,7 +93,7 @@ test("the Data door's form says what a DATABASE is, over the one shared manifest
   assert.equal(entry('postgres').blurb, 'A database your steps can query.')
   assert.equal(entry('postgres').preset.engine, 'postgres', 'the engine reaches public_config')
   assert.equal(entry('postgres').writes, 'database')
-  assert.deepEqual(entry('postgres').fields.map(f => f.key), ['host', 'port', 'database', 'user', 'password'])
+  assert.deepEqual(entry('postgres').fields.map(f => f.key), ['host', 'port', 'database', 'user', 'password', 'verify_tls', 'ca_certificate'])
   assert.equal(entry('postgres').fields.find(f => f.key === 'port').placeholder, '5432')
   assert.equal(C.ENGINE_NOTE, undefined, 'the read-only Engine line and its note are gone')
 })

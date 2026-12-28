@@ -161,7 +161,7 @@ class ValidatingOneRow(_Actions):
         self.assertNotIn(TOKEN_SCOPES, row.public_config)
 
     def test_an_integration_with_no_credential_is_refused(self):
-        row = self._conn(integration='database', secrets={'password': 'p'})
+        row = self._conn(integration='sentry', secrets={'dsn': 'https://x'})
         with self.assertRaises(HttpError):
             validate_connection(self._request(), row.pk)
 

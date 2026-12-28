@@ -137,7 +137,10 @@ class TheButtonIsOfferedOnlyWhereItWorks(_Base):
             ANTHROPIC_API_KEY: lambda secret, repo: Verdict(True, None, ''),
         }
         try:
-            with patch.dict('credentials_core.validate._CHECKER', stubs):
+            with (
+                patch.dict('credentials_core.validate._CHECKER', stubs),
+                patch('integrations.database.check.check', return_value=''),
+            ):
                 validate_connection(self._request(), row.pk)
         except HttpError:
             return True
@@ -179,8 +182,8 @@ class ADatabaseThatServedAQueryHasAnswered(_Base):
 
     Smart query connects to the customer's database with THIS row's secret and reads its
     schema. A database that served that introspection accepted these credentials — the same
-    class of evidence Slack's OAuth exchange gives — and `database` has no vendor check of
-    its own, so without recording it the row can never leave `stored`.
+    class of evidence Slack's OAuth exchange gives, so it is recorded without waiting for
+    somebody to press Check now.
     """
 
     def _request(self):
@@ -221,7 +224,7 @@ class ADatabaseThatServedAQueryHasAnswered(_Base):
         row, exc = self._generate(boom=RuntimeError('connection refused'))
         self.assertIsNotNone(exc)
         self.assertNotIn(VALIDATED_AT, row.public_config)
-        self.assertEqual(_conn_row(row)['state'], STORED)
+        self.assertEqual(_conn_row(row)['state'], UNCHECKED)
 
 
 class CouldNotAskIsNotRefused(_Base):

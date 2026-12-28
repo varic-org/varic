@@ -5,11 +5,11 @@
 // fields say so, and
 // that is the entire form.
 import { useState } from 'react'
-import { Box, Button, Checkbox, Field, Flex, Input, OptionSelect, Text, VendorMark } from '@varic/ui'
+import { Box, Button, Checkbox, Field, Flex, Input, OptionSelect, Text, Textarea, VendorMark } from '@varic/ui'
 import { ChevronLeft } from '@varic/ui/icons'
 import type { Connection } from '../../../services/connectionTypes'
 import type { CatalogEngine } from '../../../services/integrationsCatalogTypes'
-import { cardForEngine, engineChoices, fieldPlaceholder } from './catalog'
+import { askedFields, cardForEngine, engineChoices, fieldPlaceholder, isTicked } from './catalog'
 import type { CatalogEntry } from './catalog'
 import { FieldHelp } from './FieldHelp'
 
@@ -131,13 +131,25 @@ export function InstallForm({
             </Field>
           </Box>
         )}
-        {card.fields.map(f => {
+        {askedFields(card.fields, values).map(f => {
           if (f.checkbox) {
             return (
               <Box key={f.key} mb="12px">
-                <Checkbox checked={values[f.key] !== 'false'} disabled={busy} label={f.label}
+                <Checkbox checked={isTicked(f, values[f.key])} disabled={busy} label={f.label}
                   onChange={on => setValues(v => ({ ...v, [f.key]: on ? 'true' : 'false' }))} />
                 {f.note && <Text textStyle="caption" color="fg.muted" mt="4px" pl="21px">{f.note}</Text>}
+              </Box>
+            )
+          }
+          if (f.multiline) {
+            return (
+              <Box key={f.key} mb="12px">
+                <Field label={f.label}>
+                  <Textarea rows={4} spellCheck={false} value={values[f.key] ?? ''} disabled={busy}
+                    onChange={e => setValues(v => ({ ...v, [f.key]: e.target.value }))}
+                    placeholder={f.placeholder} w="100%" />
+                </Field>
+                {f.note && <Text textStyle="caption" color="fg.muted" mt="4px">{f.note}</Text>}
               </Box>
             )
           }

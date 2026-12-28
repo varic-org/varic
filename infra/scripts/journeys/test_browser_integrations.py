@@ -68,6 +68,12 @@ from _integrations_case import (
 __all__ = ['IntegrationsTest', 'setUpModule']
 
 
+def _settings(row):
+    """What the form saved, without the stamps its check leaves beside it."""
+    stamps = ('validated_at', 'validation_error', 'grant_expired')
+    return {k: v for k, v in row['public_config'].items() if k not in stamps}
+
+
 class IntegrationsTest(IntegrationsCase):
     def test_three_headings_in_order_and_browse_is_a_second_door_under_sources_only(self):
         # textContent, not inner_text: the label style uppercases on screen, and the source
@@ -344,7 +350,7 @@ class IntegrationsTest(IntegrationsCase):
         self.addCleanup(_delete, row['id'])
         self.assertEqual(row['integration'], 'database', row)
         self.assertEqual(
-            row['public_config'],
+            _settings(row),
             {
                 'engine': 'postgres',
                 'host': '127.0.0.1',
@@ -358,6 +364,9 @@ class IntegrationsTest(IntegrationsCase):
         # and the page files it under Databases, as `name · Postgres`, not under Sources
         self.expect(data.get_by_text('prod-db', exact=False)).to_be_visible()
         self.expect(data.get_by_text('Postgres', exact=False)).to_be_visible()
+        # nothing answers there: saved all the same, and the row says why it does not work
+        self.assertEqual(row['state'], 'invalid', row)
+        self.expect(data.get_by_text('Rejected', exact=False)).to_be_visible()
         self.expect(data.get_by_text('No databases yet.')).to_have_count(0)
         self.expect(self.section('sources').get_by_text('prod-db', exact=False)).to_have_count(0)
         # the Sources door is on both planes and stays
@@ -408,7 +417,7 @@ class IntegrationsTest(IntegrationsCase):
         self.addCleanup(_delete, row['id'])
         self.assertEqual(row['integration'], 'database', row)
         self.assertEqual(
-            row['public_config'],
+            _settings(row),
             {'engine': 'mysql', 'host': '127.0.0.1', 'database': 'orders', 'user': 'varic_ro'},
             row,
         )
@@ -416,6 +425,7 @@ class IntegrationsTest(IntegrationsCase):
         data = self.section('data')
         self.expect(data.get_by_text('orders-db', exact=False)).to_be_visible()
         self.expect(data.get_by_text('MySQL', exact=False)).to_be_visible()
+        self.assertEqual(row['state'], 'invalid', row)
         self.assertNotIn('Not supported', data.inner_text())
 
     def test_the_word_MCP_is_on_the_sources_group_and_on_no_row(self):

@@ -34,6 +34,12 @@ export interface Field {
   secret?: boolean
   /** A tick box, not a text box: its value is 'true' or 'false', and blank reads as ticked. */
   checkbox?: true
+  /** With `checkbox`: blank reads as unticked. */
+  startsOff?: true
+  /** Several lines are kept as pasted (a PEM certificate). */
+  multiline?: true
+  /** Asked only while the tick box with this key is ticked; not saved otherwise. */
+  when?: string
   /** One line always shown under the field — what it does, not where to find it. */
   note?: string
   placeholder?: string
@@ -161,7 +167,35 @@ const DB_FIELDS: Field[] = [
     },
   },
   { key: 'password', label: 'Password', secret: true },
+  {
+    key: 'verify_tls',
+    label: 'Require a verified encrypted connection',
+    checkbox: true,
+    startsOff: true,
+    note: 'Varic connects only if the connection is encrypted and the server’s certificate is valid.',
+  },
+  {
+    key: 'ca_certificate',
+    label: 'CA certificate (optional)',
+    multiline: true,
+    when: 'verify_tls',
+    placeholder: '-----BEGIN CERTIFICATE-----',
+    note: 'Only for a database that uses its own certificate authority, such as Amazon RDS.',
+  },
 ]
+
+/** Whether a tick box is ticked, from its saved or edited value. */
+export function isTicked(field: Field, value: string | undefined): boolean {
+  return field.startsOff ? value === 'true' : value !== 'false'
+}
+
+/** The fields to ask, and to save, given what is ticked. */
+export function askedFields(fields: Field[], values: Record<string, string>): Field[] {
+  return fields.filter(f => {
+    const box = f.when && fields.find(b => b.key === f.when)
+    return !box || isTicked(box, values[box.key])
+  })
+}
 
 /**
  * USED BY VARIC — one fixed slot per thing varic acts with, in a fixed order, always

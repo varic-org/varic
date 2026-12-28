@@ -48,7 +48,7 @@ from .api_workflow_schemas import (
     ResolveConflictIn,
     SetEnabledIn,
 )
-from .connection_access import shown, shown_one
+from .connection_access import DATABASE, shown, shown_one
 from .mcp_oauth import guard
 from .models import Connection
 
@@ -114,7 +114,7 @@ def _conn_row(c: Connection, acting_id=_UNSET) -> dict:
         acting_id = _acting_ids(rows.order_by('pk')).get(c.integration)
     # The workspace kind, the same expression `validate_connection` refuses on, so the two
     # cannot drift apart.
-    can_check = checkable(c.integration, plane())
+    can_check = c.integration == DATABASE or checkable(c.integration, plane())
     return {
         'id': c.id,
         'integration': c.integration,
@@ -261,6 +261,10 @@ def _save(request, c, data):
         if v:
             merged[k] = v
             replaced = replaced or stored.get(k) != v
+    if c.integration == DATABASE:  # an answer is about the server asked, and how
+        asked = {k: v for k, v in stored_public.items() if k not in _SECRET_STAMPS}
+        now = {k: v for k, v in c.public_config.items() if k not in _SECRET_STAMPS}
+        replaced = replaced or asked != now
     if replaced:
         # Popped from the MERGED dict: a caller handing the stored `public_config` back would
         # otherwise re-supply the stale stamp itself.
@@ -347,6 +351,8 @@ def validate_connection(request, conn_id: int):
     stamped, a missing stamp stops being evidence of nothing.
     """
     connection = _writable_connection(request, conn_id)
+    if connection.integration == DATABASE:
+        return _database_checked(request, connection)
     kind = kind_for(connection.integration, plane())
     spec = row_for(connection.integration, kind) if kind else None
     if spec is None:
@@ -373,6 +379,21 @@ def validate_connection(request, conn_id: int):
     # Said on THIS answer only: the row keeps no trace of a check that reached nobody.
     row = {**aw._conn_row(connection), 'unreached': bool(verdict.unreached)}
     return shown_one(request.user, connection, row)
+
+
+def _database_checked(request, connection):
+    """A database's own answer, stamped like a vendor's. One that does not answer IS a failed
+    check: nothing on this row works until it does."""
+    from devtools.local_box import on_this_computer
+    from integrations.database.check import check
+
+    why = check(connection.public_config, connection.secret_config, private_ok=on_this_computer())
+    connection.public_config = {
+        **(connection.public_config or {}),
+        **stamps(Verdict(not why, None, why), timezone.now().isoformat()),
+    }
+    connection.save(update_fields=['public_config'])
+    return shown_one(request.user, connection, aw._conn_row(connection))
 
 
 def _probe(connection, kind, secret):
