@@ -20,8 +20,8 @@ curl -fsSL https://get.varic.ai | sudo sh -s -- --domain varic.example.com --ema
 | | |
 |---|---|
 | **Server** | amd64 or arm64, Ubuntu 22.04 / 24.04 / 26.04 (or Debian 12 / 13), root. **4 GB RAM** at least (checked), **10 GB free disk** (checked; suggested 40 GB). Ports 80 + 443 open inbound. |
-| **A box on the same machine** | **8 GB RAM** and 30 GB free disk in total. Under 8 GB the installer's default is no box, and it says why. |
-| **A separate box VM** | Same OS choices. Suggested 4 vCPU, 8 GB RAM, 80 GB disk. No inbound ports. |
+| **A box on the same machine** | **30 GB free disk** in total (checked). RAM depends on the project the box runs; 8 GB in total is a starting point. Under 8 GB the installer's default is no box, and it says why; asked for anyway, it warns and goes on. |
+| **A separate box VM** | Same OS choices. The size depends on the project; 4 vCPU, 8 GB RAM, 80 GB disk is a starting point, and 16 GB RAM when setup must run Docker to start the project. No inbound ports. |
 | **DNS** | One A record, e.g. `varic.example.com` → the server's public IP. Not needed for a trial. |
 | **An AI provider** | Any one — Anthropic, OpenAI, Google, OpenRouter, or your own endpoint (a local model counts). |
 | **GitHub token** | A personal access token for the repositories varic will work on. |
@@ -51,7 +51,7 @@ more thing:
 Run a worker on this machine too? [Y/n]
 ```
 
-Yes needs 8 GB RAM; under that the prompt reads `[y/N]` with the reason. Without a terminal
+Under 8 GB RAM the prompt reads `[y/N]` with the reason; answering yes still installs the box, with a warning that jobs may run out of memory. Without a terminal
 (cloud-init, CI) a box is installed when there is room, unless `--no-worker`. Add one later with
 `sudo varic worker add`.
 

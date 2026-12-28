@@ -35,10 +35,10 @@ otherwise.
 
 ## Supported versions
 
-Pre-1.0, **only the default branch is supported.** There are no maintained release
-branches and no backports. Fixes land on the default branch; desktop builds pick them up
-on the next release. If you are running an older tag or an old desktop build, the
-remediation is to update.
+**Only the latest release is supported.** Fixes land on the default branch and ship in the
+next release, for the server, its workers and the desktop app together. There are no
+maintained release branches and no backports. If you run an older version, the remediation is
+to update.
 
 ## Scope
 
