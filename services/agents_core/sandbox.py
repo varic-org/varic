@@ -13,7 +13,7 @@ from credentials_core import private_reach
 from setup_core import cage_argv
 from setup_engine import container
 
-from . import git_identity, memory, proxy
+from . import git_identity, memory, proxy, sandbox_net
 from .login import OPENROUTER, Login
 from .proc import FLAGS
 
@@ -47,7 +47,7 @@ def relay_names(internet):
     each with its own `RUN_DIR`, and a relay reaches only the agent that started it."""
     own = hashlib.sha256(str(RUN_DIR).encode()).hexdigest()[:10]
     kind = '-net' if internet else ''
-    return f'varic-agents{kind}-{own}', f'varic-relay{kind}-{own}'
+    return f'varic-sandbox{kind}-{own}', f'varic-relay{kind}-{own}'
 
 
 def _run(argv, **kw):
@@ -244,18 +244,29 @@ def relay(rt, image_tag, internet):
         return _relay(rt, image_tag, internet)
 
 
+def _create(rt, network):
+    fmt = [rt.bin, 'version', '--format', '{{.Server.Version}}']
+    argv = sandbox_net.create_argv(
+        rt, network, lambda: _run(fmt, capture_output=True, text=True).stdout
+    )
+    if not argv:
+        raise Unavailable('The sandbox needs Docker 28 or newer: update Docker on this ' + (
+            'worker.' if ON_BOX else 'computer, or turn off Run in a sandbox for this agent.'))  # fmt: skip
+    _run(argv, capture_output=True, check=True)
+
+
 def _relay(rt, image_tag, internet):
     network, name = relay_names(internet)
     if sys.platform == 'linux':
         proxy.unix_socket(str(RUN_DIR))
-        up, generation = "'/run/varic/proxy.sock'", f'unix-{os.getpid()}'
+        up, generation = "'/run/varic/proxy.sock'", f'{network}-unix-{os.getpid()}'
         reach = ['--mount', f'type=bind,source={RUN_DIR},target=/run/varic']
     else:
         port = proxy.port()
-        up, generation = f"{port},'{HOST}'", str(port)
+        up, generation = f"{port},'{HOST}'", f'{network}-{port}'
         reach = ['--add-host', f'{HOST}:host-gateway']
     if _run([rt.bin, 'network', 'inspect', network], capture_output=True).returncode:
-        _run([rt.bin, 'network', 'create', '--internal', network], capture_output=True, check=True)
+        _create(rt, network)
     fmt = '{{index .Config.Labels "varic.agent.relay"}} {{.State.Running}}'
     now = _run([rt.bin, 'inspect', '-f', fmt, name], capture_output=True, text=True).stdout.strip()
     if now == f'{generation} true':

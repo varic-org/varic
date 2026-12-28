@@ -175,6 +175,11 @@ phase_runtime() {
   fi
   if command -v docker >/dev/null 2>&1; then
     ok "docker $(docker --version 2>/dev/null | head -1) — already here"
+    local v; v="$($SUDO docker version --format '{{.Server.Version}}' 2>/dev/null || true)"
+    case "${v%%.*}" in
+      ''|*[!0-9]*) ;;
+      *) [ "${v%%.*}" -ge 28 ] || warn "agents need Docker 28 or newer (their sandbox network); this machine has $v — update Docker" ;;
+    esac
     return 0
   fi
   # Neither: install docker.
