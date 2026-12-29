@@ -74,6 +74,25 @@ class APriceChangesOnItsDay(unittest.TestCase):
                 self.assertEqual(got, Decimal(want))
 
 
+class GeminiCacheWrites(unittest.TestCase):
+    def cost(self, model, tokens, cached=0, day=date(2027, 1, 12)):
+        with mock.patch.object(pricing, '_today', return_value=day):
+            return pricing.compute_cost_usd(model, tokens, 0, cached_input_tokens=cached)
+
+    def test_gemini_4_input_costs_a_quarter_more_from_the_day(self):
+        self.assertEqual(
+            self.cost('gemini-helium', 1_000_000, day=date(2027, 1, 11)), Decimal('1.50')
+        )
+        self.assertEqual(self.cost('gemini-helium', 1_000_000), Decimal('1.875'))
+
+    def test_cached_input_keeps_its_rate(self):
+        self.assertEqual(self.cost('gemini-4-neon', 1_000_000, cached=1_000_000), Decimal('0.15'))
+
+    def test_a_prompt_too_short_to_cache_and_an_older_gemini_pay_no_more(self):
+        self.assertEqual(self.cost('gemini-4-neon', 4095), Decimal(4095) * 3 / 1_000_000)
+        self.assertEqual(self.cost('gemini-3.5-flash-lite', 1_000_000), Decimal('0.30'))
+
+
 class AGatewaysModelIsUnpricedByDesign(unittest.TestCase):
     def test_in_either_form_it_has_no_price_and_nothing_is_logged(self):
         with self.assertNoLogs(pricing.logger, 'WARNING'):

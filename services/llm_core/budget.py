@@ -359,12 +359,14 @@ def reported(result):
 def measure(seen, result):
     """Count one answered round into `seen` (None = nobody asked). The FIRST round's prompt
     is kept: instructions, tools and history, which is what the next turn starts from — later
-    rounds add this turn's tool results, which are never sent again."""
+    rounds add this turn's tool results, which are never sent again. `cached` sums the input
+    the vendor read from its cache."""
     if seen is None:
         return
     if not seen.get('rounds'):
         seen['first'] = reported(result) or None
     seen['rounds'] = seen.get('rounds', 0) + 1
+    seen['cached'] = seen.get('cached', 0) + (getattr(result, 'cache_read', None) or 0)
 
 
 def history_chars(window):

@@ -144,6 +144,18 @@ def _rejected_tool(text):
     return int(m.group(1)), (field.group(1) if field else text[:80])
 
 
+def _counts(usage):
+    """`(uncached input, cache read, output)`. Gemini's prompt count includes the cached part,
+    which the result types keep apart (None when it reported none), and its candidates count
+    leaves out the thinking, which it bills as output."""
+    cached = usage.get('cachedContentTokenCount')
+    return (
+        max(usage.get('promptTokenCount', 0) - (cached or 0), 0),
+        cached,
+        usage.get('candidatesTokenCount', 0) + usage.get('thoughtsTokenCount', 0),
+    )
+
+
 def _complete_google(
     model,
     api_key,
@@ -184,12 +196,14 @@ def _complete_google(
         raise VendorRefused('google', f'Google returned no candidates ({feedback}) — retry.')
     parts = (candidates[0].get('content') or {}).get('parts') or []
     usage = body.get('usageMetadata', {})
+    fresh, cached, written = _counts(usage)
     return CompletionResult(
         ''.join(p.get('text', '') for p in parts),
         model,
-        usage.get('promptTokenCount', 0),
-        usage.get('candidatesTokenCount', 0),
+        fresh,
+        written,
         candidates[0].get('finishReason') or '',
+        cache_read=cached,
     )
 
 
@@ -314,13 +328,15 @@ def _round_google(
                 call['_thought_signature'] = p['thoughtSignature']
             calls.append(call)
     usage = body.get('usageMetadata', {})
+    fresh, cached, written = _counts(usage)
     finish = candidates[0].get('finishReason') or ''
     return RoundResult(
         text,
         calls,
         'tool_use' if calls else (finish or 'end_turn'),
         model,
-        usage.get('promptTokenCount', 0),
-        usage.get('candidatesTokenCount', 0),
+        fresh,
+        written,
         withdrawn=withdrawn,
+        cache_read=cached,
     )

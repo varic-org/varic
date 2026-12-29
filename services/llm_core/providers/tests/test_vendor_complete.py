@@ -249,26 +249,58 @@ class ShapedOutput(unittest.TestCase):
         self.assertNotIn('additionalProperties', json.dumps(cfg['responseSchema']))
         self.assertEqual(cfg['responseSchema']['properties'], _SCHEMA['properties'])
 
-    def test_anthropic_forces_the_emit_tool_and_returns_its_input(self):
+    def test_anthropic_asks_for_its_own_json_format_and_never_forces_a_tool(self):
         reply = {
             'model': 'c',
-            'content': [{'type': 'tool_use', 'id': 't1', 'name': 'emit', 'input': {'ok': True}}],
+            'content': [
+                {'type': 'thinking', 'thinking': '', 'signature': 's'},
+                {'type': 'text', 'text': '{"ok": true}'},
+            ],
             'usage': {'input_tokens': 1, 'output_tokens': 1},
-            'stop_reason': 'tool_use',
+            'stop_reason': 'end_turn',
         }
         seen = []
         r = vc.complete(
             'anthropic',
-            'c',
+            'claude-opus-5-6',
             'k',
             'p',
-            json_schema=_SCHEMA,
+            json_schema={'type': 'object', 'properties': {'ok': {'type': 'boolean'}}},
+            effort='low',
             transport=_transport(reply, capture=seen),
         )
         body = json.loads(seen[0].content)
-        self.assertEqual(body['tool_choice'], {'type': 'tool', 'name': 'emit'})
-        self.assertEqual(body['tools'][-1]['cache_control'], {'type': 'ephemeral'})
+        self.assertNotIn('tool_choice', body)
+        self.assertNotIn('tools', body)
+        self.assertEqual(body['output_config']['effort'], 'low')
+        self.assertEqual(
+            body['output_config']['format'],
+            {
+                'type': 'json_schema',
+                'schema': {
+                    'type': 'object',
+                    'properties': {'ok': {'type': 'boolean'}},
+                    'additionalProperties': False,
+                },
+            },
+        )
         self.assertEqual(json.loads(r.text), {'ok': True})
+
+    def test_google_keeps_cached_input_apart_and_counts_thinking_as_output(self):
+        usage = {
+            'promptTokenCount': 100,
+            'cachedContentTokenCount': 60,
+            'candidatesTokenCount': 5,
+            'thoughtsTokenCount': 30,
+        }
+        r = vc.complete(
+            'google',
+            'gm',
+            'k',
+            'p',
+            transport=_transport({**_GOOGLE_REPLY, 'usageMetadata': usage}),
+        )
+        self.assertEqual((r.input_tokens, r.cache_read, r.output_tokens), (40, 60, 35))
 
     def test_the_other_vendors_wires_carry_no_marker(self):
         for provider, model, reply in (

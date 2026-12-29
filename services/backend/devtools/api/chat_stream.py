@@ -383,7 +383,12 @@ def _turn(request, data, project, workspace):
 
         cost_usd = key_cost
         if vendor and tokens_input is not None and tokens_output is not None:
-            cost_usd = compute_cost_usd(stream_model, tokens_input, tokens_output)
+            cost_usd = compute_cost_usd(
+                stream_model,
+                tokens_input,
+                tokens_output,
+                cached_input_tokens=fit.measured.get('cached', 0),
+            )
             if cost_usd is None and key_cost is not None:  # no catalog price: the billed USD
                 cost_usd = Decimal(str(key_cost))
 

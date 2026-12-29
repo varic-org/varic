@@ -27,6 +27,11 @@ Fixed, Removed, Security.
 ### Fixed
 - Cached input on Gemini 4 Neon, Gemini 4 Hydrogen and Gemini 3.8 Flash is priced at Google's cached
   rate, not the full one. Gemini 3.8 Flash is priced at its new, doubled rate from January 1, 2027.
+- AI Chat's cost counts input the provider read from its cache at the cached rate, for OpenAI and
+  Gemini on an API key.
+- Gemini calls on an API key count the model's thinking as output, as Google bills it.
+- Gemini 4 costs include Google's cache-write charge from January 12, 2027. Google does not report
+  how much it wrote, so the figure is an estimate that can be slightly high.
 - The pull request a workstream opens names its linked ticket in the description, not only in
   the title.
 - A new workstream opens on the project's model, an OpenRouter model or a typed model ID included.

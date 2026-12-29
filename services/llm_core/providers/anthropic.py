@@ -35,6 +35,28 @@ def _thinking(model, effort):
     return {}
 
 
+def _closed(node):
+    """`node` with every object schema closed: the API takes no open object in a format."""
+    if isinstance(node, list):
+        return [_closed(v) for v in node]
+    if not isinstance(node, dict):
+        return node
+    out = {k: _closed(v) for k, v in node.items()}
+    if out.get('type') == 'object' and isinstance(out.get('properties'), dict):
+        out.setdefault('additionalProperties', False)
+    return out
+
+
+def _output(model, effort, json_schema):
+    """The thinking keys, plus the answer's shape as Anthropic's own JSON format. Never the
+    shared wire's forced tool: Fable, Opus and Sonnet refuse a forced `tool_choice`."""
+    extra = _thinking(model, effort)
+    if not json_schema:
+        return extra
+    shape = {'format': {'type': 'json_schema', 'schema': _closed(json_schema)}}
+    return {**extra, 'output_config': {**extra.get('output_config', {}), **shape}}
+
+
 def _complete_anthropic(
     model,
     api_key,
@@ -57,8 +79,8 @@ def _complete_anthropic(
         max_tokens,
         timeout,
         transport,
-        json_schema,
-        extra=_thinking(model, effort),
+        None,
+        extra=_output(model, effort, json_schema),
     )
 
 

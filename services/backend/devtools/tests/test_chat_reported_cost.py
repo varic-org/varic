@@ -56,6 +56,23 @@ class AnOpenRouterChatTurn(_Project):
         self.assertIsNotNone(want)
         self.assertEqual(Decimal(row.cost_usd), Decimal(want))
 
+    def test_input_read_from_the_cache_is_billed_at_the_cached_rate(self):
+        first = RoundResult(
+            '', [{'id': 't0', 'name': 'read_file', 'input': {'path': 'README.md'}}],
+            'tool_use', GPT, input_tokens=100_000, output_tokens=10,
+        )  # fmt: skip
+        last = RoundResult(
+            'Done.', [], 'end_turn', GPT, input_tokens=1_000, output_tokens=10, cache_read=100_000
+        )
+        self.keys(self.project, openai='sk-oai-mine')
+        with patch('llm_core.providers.vendor_tools.tool_round', side_effect=[first, last]):
+            self.turn(self.project, GPT)
+        row = DevToolsMessage.objects.get(role='assistant')
+        self.assertEqual(row.tokens_input, 201_000)
+        want = compute_cost_usd(GPT, 201_000, 20, cached_input_tokens=100_000)
+        self.assertEqual(Decimal(row.cost_usd), want)
+        self.assertLess(want, compute_cost_usd(GPT, 201_000, 20))
+
 
 def _round(text, cost):
     return RoundResult(text, [], 'stop', 'm', input_tokens=10, output_tokens=5, cost=cost)

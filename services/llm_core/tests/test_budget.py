@@ -269,7 +269,7 @@ class Measure(unittest.TestCase):
         seen = {}
         budget.measure(seen, _Result(100, cache_write=900))
         budget.measure(seen, _Result(40, cache_read=900))
-        self.assertEqual(seen, {'first': 1_000, 'rounds': 2})
+        self.assertEqual(seen, {'first': 1_000, 'rounds': 2, 'cached': 900})
         budget.measure(None, _Result(1))
 
     def test_a_response_usage_in_the_sdk_spelling(self):

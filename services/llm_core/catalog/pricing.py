@@ -117,6 +117,15 @@ PRICE_CHANGES: dict[str, tuple[date, Decimal, Decimal, Decimal]] = {
     'gemini-3.6-flash': (date(2027, 1, 1), Decimal('1.50'), Decimal('7.50'), Decimal('0.15')),
 }
 
+# Gemini 4 bills input it writes to its cache at 1.25x from this day, and reports no count of
+# it. A prompt long enough to be cached is billed as if all its uncached input were written:
+# at most the uncached tail over, never under.
+GEMINI_CACHE_WRITES_FROM = date(2027, 1, 12)
+GEMINI_CACHE_MIN_PROMPT = 4096
+GEMINI_CACHE_WRITERS = frozenset(
+    ('gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-helium')
+)
+
 
 def _today() -> date:
     return datetime.now(timezone.utc).date()
@@ -163,6 +172,12 @@ def compute_cost_usd(
     cached = min(max(cached_input_tokens or 0, 0), input_tokens)
     written = min(max(cache_write_tokens or 0, 0), input_tokens - cached)
     write_rate = MODEL_CACHE_WRITE_PRICING.get(model, input_rate)
+    if (
+        model in GEMINI_CACHE_WRITERS
+        and input_tokens >= GEMINI_CACHE_MIN_PROMPT
+        and _today() >= GEMINI_CACHE_WRITES_FROM
+    ):
+        input_rate *= Decimal('1.25')
     cost = (
         (input_tokens - cached - written) * input_rate
         + cached * read_rate
