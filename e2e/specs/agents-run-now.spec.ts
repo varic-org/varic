@@ -101,7 +101,7 @@ test.describe('Run it now', () => {
   )
 
   test(
-    'An agent with a schedule on runs that schedule’s prompt; with the schedule off it is asked to do its job once',
+    'An agent with a schedule on runs that schedule’s prompt; the moment the schedule is switched off it is asked to do its job once',
     {
       tag: ['@smoke'],
       annotation: { type: 'case', description: 'AGENTS-RUN-NOW-003' },
@@ -125,15 +125,31 @@ test.describe('Run it now', () => {
       await expect(page.getByText(JOB)).toHaveCount(0)
       await toList(page)
 
+      // A refused change goes back to on, and says so.
+      const saves = (url: URL) => /\/api\/agents\/triggers\/\d+\/$/.test(url.pathname)
+      await page.route(saves, route => route.fulfill({ status: 500, json: {} }), { times: 1 })
+      await on.press('Space')
+      await expect(details.getByRole('alert')).toBeVisible()
+      await expect(on).toBeChecked()
+
+      // Off counts from the press: the save is held, so the server still has the schedule on.
+      let saved = false
+      await page.route(saves, async route => {
+        await new Promise(r => setTimeout(r, 3_000))
+        saved = true
+        await route.continue()
+      })
       await on.press('Space')
       await expect(on).not.toBeChecked()
-      // The switch shows off while it saves; the agent list says paused once it is.
-      await expect(railAgent(page, name)).toContainText('paused', { timeout: 15_000 })
+      await expect(railAgent(page, name)).toContainText('paused')
       await runNow(page).click()
+      expect(saved).toBe(false)
       await expect(page.getByRole('button', { name: 'All runs' })).toBeVisible({ timeout: 15_000 })
       await expect(page.getByText(JOB).first()).toBeVisible()
       await toList(page)
       await allEnded(page) // an agent with a run going cannot be deleted
+      await expect.poll(() => saved).toBe(true)
+      await expect(on).not.toBeChecked()
     },
   )
 })

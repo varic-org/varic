@@ -48,6 +48,7 @@ interface InspectorProps {
   onInstructions: () => void
   onTriggers: () => void
   onTriggersChanged: () => Promise<void> | void
+  onFlipTrigger: (id: number, enabled: boolean) => Promise<void>
   onRun: (agentId: number, turnId: number) => void
   onMemory: () => void
   onDelete: () => void
@@ -63,7 +64,7 @@ const flashing = (sections: string[]) => ({
   ...Object.fromEntries(sections.map(t => [`& > section[aria-label="${t}"]`, { bg: 'accent.subtle', transition: 'none' }])),
 })
 
-export function Inspector({ agent: saved, triggers, agents, failed, onTriggersChanged, onRun, providers, health, setup, checked, onCheck, onSaved, onInstructions, onTriggers, onMemory, onDelete, isNew, filled }: InspectorProps) {
+export function Inspector({ agent: saved, triggers, agents, failed, onTriggersChanged, onFlipTrigger, onRun, providers, health, setup, checked, onCheck, onSaved, onInstructions, onTriggers, onMemory, onDelete, isNew, filled }: InspectorProps) {
   const navigate = useNavigate()
   const [pending, setPending] = useState<Partial<AgentInput>>({})
   const [error, setError] = useState('')
@@ -114,7 +115,7 @@ export function Inspector({ agent: saved, triggers, agents, failed, onTriggersCh
         {general ? 'Answers anything about this project.' : plainText(agent.instructions) || 'No instructions yet.'}</Text>
     </Section>}
     <StartsWhen agent={agent} agents={agents} triggers={mine} failed={failed} bot={bot} onTriggers={onTriggers} onSave={save}
-      onChanged={onTriggersChanged} onRun={onRun} />
+      onChanged={onTriggersChanged} onFlip={onFlipTrigger} onRun={onRun} />
     <CanTouch agent={agent} ready={ready} onSave={saveWhere} onCheck={onCheck}
       untouched={triggers !== null && !mine.length && !agent.last_turn && !agent.working} />
     <Section title="Sources" aside={sourcesLine(agent.sources)}>

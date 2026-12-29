@@ -11,8 +11,7 @@ import { untitledName } from './homeRows'
 import { AgentDetail } from './AgentDetail'
 import { TriggerConnections } from './TriggerConnections'
 import { agentsTriggerService, type SlackScope } from '../../../services/agentsTriggerService'
-import type { AgentTrigger } from '../../../services/agentsTriggerTypes'
-import { latestFailures } from './triggerPresentation'
+import { useTriggers } from './useTriggers'
 import { TriggersView } from './TriggersView'
 import { TemplateGallery } from './TemplateGallery'
 import { Home } from './Home'
@@ -48,18 +47,7 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
   const [page, setPage] = useState<Page>(first !== null ? 'agent' : ask.newTeam ? 'gallery' : 'home')
   const [template, setTemplate] = useState<string | null>(ask.template)
   const [triggerAgent, setTriggerAgent] = useState<LocalAgent | null>(null)
-  const [triggerRows, setTriggerRows] = useState<AgentTrigger[] | null>(null)
-  const [failedTriggers, setFailedTriggers] = useState(new Set<number>())
-  const shownWorkspace = useRef(workspaceId)
-  shownWorkspace.current = workspaceId
-  const refreshTriggers = useCallback(async () => {
-    try {
-      const [rows, fires] = await Promise.all([agentsTriggerService.list(workspaceId), agentsTriggerService.fires(workspaceId)])
-      if (shownWorkspace.current !== workspaceId) return
-      setTriggerRows(rows); setFailedTriggers(latestFailures(fires))
-    } catch { }
-  }, [workspaceId])
-  useEffect(() => { void refreshTriggers(); const timer = window.setInterval(() => void refreshTriggers(), 5000); return () => window.clearInterval(timer) }, [refreshTriggers])
+  const { triggers: triggerRows, failed: failedTriggers, refresh: refreshTriggers, flip: flipTrigger } = useTriggers(workspaceId)
   const [triggerId, setTriggerId] = useState<number | 'new' | null>(null)
   const [focusTurn, setFocusTurn] = useState<number>()
   const [agents, setAgents] = useState<LocalAgent[]>([])
@@ -244,7 +232,7 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
       setup={setupId === selected.id ? { onSave: (patch, run) => finishSetup(selected.id, patch, run), onCancel: () => void cancelSetup(selected),
         onAi: setAiOpen } : undefined}
       onResetFocus={() => setFocusTurn(undefined)} focusTurn={focusTurn}
-      agents={agents} failed={failedTriggers} onTriggersChanged={refreshTriggers}
+      agents={agents} failed={failedTriggers} onTriggersChanged={refreshTriggers} onFlipTrigger={flipTrigger}
       onRun={(agentId, turnId) => open(agentId, turnId)}
       triggers={triggerRows && triggerRows.filter(t => t.agent_id === selected.id || t.config.routes?.some(r => r.agent_id === selected.id))}
       onTrigger={id => { setTriggerAgent(selected); setTriggerId(id); setPage('triggers') }}

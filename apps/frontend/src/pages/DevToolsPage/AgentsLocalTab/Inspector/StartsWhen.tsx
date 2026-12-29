@@ -6,7 +6,6 @@ import { ChevronDown, ChevronRight, MessageSquare, Puzzle, Plus } from '@varic/u
 import type { AgentInput, LocalAgent } from '../../../../services/agentsLocalTypes'
 import type { AgentTrigger } from '../../../../services/agentsTriggerTypes'
 import { cardKind, type CardKind } from '../triggerConfig'
-import { agentsTriggerService as service } from '../../../../services/agentsTriggerService'
 import { extractError } from '../../../../utils/apiError'
 import { ScheduledCheck } from '../RulesCard'
 import { browserTz, proactiveLabel } from '../proactiveSchedule'
@@ -33,6 +32,7 @@ interface StartsWhenProps {
   onTriggers: () => void
   onSave: (patch: Partial<AgentInput>) => Promise<boolean>
   onChanged: () => Promise<void> | void
+  onFlip: (id: number, enabled: boolean) => Promise<void>
   onRun: (agentId: number, turnId: number) => void
 }
 
@@ -42,16 +42,15 @@ function meta(t: AgentTrigger, failed: boolean) {
   return t.next_fire_at ? `Next: ${stamp(t.next_fire_at)}` : t.last_fired_at ? `Last: ${stamp(t.last_fired_at)}` : 'Not run yet'
 }
 
-export function StartsWhen({ agent, agents, triggers, failed, bot, onTriggers, onSave, onChanged, onRun }: StartsWhenProps) {
+export function StartsWhen({ agent, agents, triggers, failed, bot, onTriggers, onSave, onChanged, onFlip, onRun }: StartsWhenProps) {
   const [check, setCheck] = useState<{ proactive: string; proactive_tz: string } | null>(null)
   const [adding, setAdding] = useState<CardKind | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
-  const [flipped, setFlipped] = useState<Record<number, boolean>>({})
   // A new trigger's Test it drafts: paused, and deleted unless added, so never a row of their own.
   const [drafts, setDrafts] = useState<number[]>([])
   const listed = triggers.filter(t => !drafts.includes(t.id))
   const [error, setError] = useState('')
-  const on = listed.filter(t => flipped[t.id] ?? t.enabled).length + (agent.proactive ? 1 : 0)
+  const on = listed.filter(t => t.enabled).length + (agent.proactive ? 1 : 0)
   const changed = check && (check.proactive !== agent.proactive || check.proactive_tz !== agent.proactive_tz)
   const save = async () => { if (check && await onSave(check)) setCheck(null) }
   const pick = (k: Choice) => {
@@ -60,10 +59,7 @@ export function StartsWhen({ agent, agents, triggers, failed, bot, onTriggers, o
   }
   const flip = async (t: AgentTrigger, enabled: boolean) => {
     setError('')
-    setFlipped(f => ({ ...f, [t.id]: enabled }))
-    try { await service.update(t.id, { enabled }); await onChanged() }
-    catch (e) { setError(extractError(e, 'Could not change the trigger.')) }
-    finally { setFlipped(f => Object.fromEntries(Object.entries(f).filter(([id]) => Number(id) !== t.id))) }
+    try { await onFlip(t.id, enabled) } catch (e) { setError(extractError(e, 'Could not change the trigger.')) }
   }
   // A card replaces the button or row that opened it: focus goes into the card, and back after.
   const addButton = useRef<HTMLButtonElement>(null)
@@ -78,7 +74,7 @@ export function StartsWhen({ agent, agents, triggers, failed, bot, onTriggers, o
   }, [adding, editing])
   const edit = (id: number) => { setAdding(null); setCheck(null); setEditing(id) }
   const close = () => { opener.current = editing ?? 'add'; setAdding(null); setEditing(null) }
-  const card = { agentId: agent.id, agents, bot, onClose: close, onChanged: () => void onChanged(), onRun,
+  const card = { agentId: agent.id, agents, bot, onClose: close, onChanged: () => void onChanged(), onFlip, onRun,
     onDeleted: () => { opener.current = 'add'; setEditing(null); void onChanged() },
     onDraft: (id: number, draft: boolean) => setDrafts(ds => draft ? [...ds, id] : ds.filter(d => d !== id)) }
   const CheckIcon = KIND_ICON.check
@@ -102,7 +98,7 @@ export function StartsWhen({ agent, agents, triggers, failed, bot, onTriggers, o
       </Flex>
     </Box>}
     {listed.map(t => {
-      const Icon = KIND_ICON[cardKind(t)], enabled = flipped[t.id] ?? t.enabled, bad = failed.has(t.id), said = meta({ ...t, enabled }, bad)
+      const Icon = KIND_ICON[cardKind(t)], bad = failed.has(t.id), said = meta(t, bad)
       // Named in full (two alike stay apart) with how it stands, failed included; the switch is
       // named by the trigger, and on or off is its state. Opened, the card takes the row's place.
       if (editing === t.id) return <TriggerCard key={t.id} {...card} trigger={t} />
@@ -111,7 +107,7 @@ export function StartsWhen({ agent, agents, triggers, failed, bot, onTriggers, o
           flex="1" minW="0" aria-label={`${triggerName(t, bot)}, ${said}`} onClick={() => edit(t.id)}>
           <Box {...ICON}><Icon size={14} /></Box><Box flex="1" minW="0"><Text fontSize="13.5px" truncate>{triggerLabel(t, bot)}</Text>
             <Text fontSize="12px" color={bad ? 'danger.solid' : 'fg.muted'}>{said}</Text></Box></Button>
-        <Box flexShrink={0} pr="8px"><Switch checked={enabled} aria-label={triggerName(t, bot)} onChange={v => void flip(t, v)} /></Box>
+        <Box flexShrink={0} pr="8px"><Switch checked={t.enabled} aria-label={triggerName(t, bot)} onChange={v => void flip(t, v)} /></Box>
       </Flex>
     })}
     {error && <Text role="alert" px="8px" fontSize="12.5px" color="danger.solid">{error}</Text>}

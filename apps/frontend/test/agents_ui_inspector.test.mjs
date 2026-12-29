@@ -70,9 +70,9 @@ const startsWhen = async (props, trig = {}) => {
 test('the inspector’s trigger rows have their own names, open in place in the card, and switch on and off in place', async () => {
   const hook = id => ({ id, agent_id: 3, agent_name: 'Fixer', kind: 'webhook', enabled: id === 1, config: { prompt: 'same' } })
   const sent = []
-  let changed = 0, toPage = 0
-  const h = await startsWhen({ triggers: [hook(1), hook(2)], onTriggers: () => toPage++, onChanged: async () => { changed++ } },
-    { update: async (id, body) => { sent.push([id, body]) } })
+  let toPage = 0
+  const onFlip = async (id, on) => { sent.push([id, on]) }
+  const h = await startsWhen({ triggers: [hook(1), hook(2)], onTriggers: () => toPage++, onFlip })
   const rows = all(h.tree, 'Button', /^Webhook/)
   const names = rows.map(b => b.props['aria-label'])
   assert.equal(new Set(names).size, 2, names.join(' | '))
@@ -81,17 +81,15 @@ test('the inspector’s trigger rows have their own names, open in place in the 
   const switches = all(h.tree, 'Switch')
   assert.deepEqual(switches.map(s => s.props['aria-label']), ['Webhook for Fixer, trigger 1: same', 'Webhook for Fixer, trigger 2: same'], 'named by the trigger; on/off is its state')
   switches[1].props.onChange(true)
-  h.flush()
-  assert.equal(all(h.tree, 'Switch')[1].props.checked, true, 'shown on while it saves')
   await h.settle()
-  assert.deepEqual(sent, [[2, { enabled: true }]])
-  assert.equal(changed, 1, 'the page’s trigger list reloads')
+  assert.deepEqual(sent, [[2, true]], 'the page, which shares one list of triggers, turns it on')
   assert.match(text(h.tree), /You message it.*Always/)
   rows[0].props.onClick()
   h.flush()
   const open = all(h.tree, 'TriggerCard')
   assert.equal(open.length, 1)
   assert.equal(open[0].props.trigger.id, 1, 'the row opens its trigger in the card')
+  assert.equal(open[0].props.onFlip, onFlip, 'the card’s own switch turns it on the same way')
   assert.equal(all(h.tree, 'Button', /^Webhook/).length, 1, 'the card takes the row’s place')
   open[0].props.onClose()
   h.flush()

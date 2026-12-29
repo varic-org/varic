@@ -42,6 +42,7 @@ interface AgentDetailProps {
   agents: LocalAgent[]
   failed: Set<number>
   onTriggersChanged: () => Promise<void> | void
+  onFlipTrigger: (id: number, enabled: boolean) => Promise<void>
   onRun: (agentId: number, turnId: number) => void
   onTrigger: (id: number | 'new' | null) => void
   /** A run to open in its chat (a trigger's Test it, a Recent fire). */
@@ -54,7 +55,7 @@ interface AgentDetailProps {
     onAi: (open: boolean) => void }
 }
 
-export function AgentDetail({ agent, agents, failed, onTriggersChanged, onRun, health, onCheck, onResetFocus, triggers, onTrigger, focusTurn, onSaved, onRefresh, onDelete, setup: settingUp }: AgentDetailProps) {
+export function AgentDetail({ agent, agents, failed, onTriggersChanged, onFlipTrigger, onRun, health, onCheck, onResetFocus, triggers, onTrigger, focusTurn, onSaved, onRefresh, onDelete, setup: settingUp }: AgentDetailProps) {
   const [view, setView] = useState<AgentView>(focusTurn ? 'chats' : 'activity')
   const [chat, setChat] = useState<number | null>(null)
   const [runId, setRunId] = useState<number | null>(null)
@@ -143,7 +144,7 @@ export function AgentDetail({ agent, agents, failed, onTriggersChanged, onRun, h
 
   const form = settingUp && <AgentForm agent={agent} details={details} onDetails={toggleDetails} onSave={settingUp.onSave} onCancel={settingUp.onCancel}
     ai={{ open: aiOpen, applying: aiChat.applying, button: aiButton, onToggle: () => aiOpen ? closeAi() : setAiOpen(true) }} fill={fill} onChange={v => { typed.current = v; writeSaved(agent.id, { form: v }) }} />
-  const inspector = <Inspector agent={agent} triggers={triggers} agents={agents} failed={failed} onTriggersChanged={onTriggersChanged} onRun={onRun} providers={providers} health={health} setup={setup} checked={checked} isNew={isNew}
+  const inspector = <Inspector agent={agent} triggers={triggers} agents={agents} failed={failed} onTriggersChanged={onTriggersChanged} onFlipTrigger={onFlipTrigger} onRun={onRun} providers={providers} health={health} setup={setup} checked={checked} isNew={isNew}
     onCheck={check} onSaved={onSaved} onInstructions={() => into('instructions')} onTriggers={() => onTrigger(null)}
     onMemory={() => into('memory')} onDelete={() => setConfirmDelete(true)} filled={filled} />
 

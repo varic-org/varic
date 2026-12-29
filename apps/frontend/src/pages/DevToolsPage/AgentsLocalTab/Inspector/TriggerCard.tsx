@@ -36,6 +36,8 @@ interface TriggerCardProps {
   onClose: () => void
   /** Something saved (added, edited, paused or resumed): the page's lists reload. */
   onChanged: () => void
+  /** Turn it on or off, for a page that shares one list of triggers; else the card saves it itself. */
+  onFlip?: (id: number, enabled: boolean) => Promise<void>
   onDeleted: (id: number) => void
   onRun: (agentId: number, turnId: number) => void
   onConnections?: () => void
@@ -48,7 +50,7 @@ function payloadOf(sample: string): unknown {
   try { return JSON.parse(sample) } catch { return sample }
 }
 
-export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, trigger, bot: pageBot, onClose, onChanged, onDeleted, onRun, onConnections, onDraft }: TriggerCardProps) {
+export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, trigger, bot: pageBot, onClose, onChanged, onFlip, onDeleted, onRun, onConnections, onDraft }: TriggerCardProps) {
   const cloud = onBox()
   const [kind, setKind] = useState<CardKind>(trigger ? cardKind(trigger) : initialKind ?? 'schedule')
   const [agentId, setAgentId] = useState(trigger?.agent_id ?? initialAgent)
@@ -128,7 +130,7 @@ export function TriggerCard({ agentId: initialAgent, agents, kind: initialKind, 
     const run = await service.test(made!.id, made!.kind === 'webhook' ? testBody() : undefined)
     onRun(made!.agent_id, run.turn_id)
   }, 'Could not test the trigger.')
-  const flip = (on: boolean) => work(async () => { setEnabled(on); try { await service.update(trigger!.id, { enabled: on }); onChanged() } catch (e) { setEnabled(!on); throw e } },
+  const flip = (on: boolean) => work(async () => { setEnabled(on); try { if (onFlip) await onFlip(trigger!.id, on); else { await service.update(trigger!.id, { enabled: on }); onChanged() } } catch (e) { setEnabled(!on); throw e } },
     'Could not change the trigger.')
   const remove = () => work(async () => { await service.remove(trigger!.id); onDeleted(trigger!.id) }, 'Could not delete the trigger.')
   const newUrl = () => work(async () => setUrl((await service.newUrl(trigger!.id)).url), 'Could not make a new URL.')
