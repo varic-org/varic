@@ -64,11 +64,16 @@ export function ActivityView({ agent, triggers, blocked, runId, onRun, onChat, o
     onTrigger,
   }
   const schedule = triggers.find(t => t.enabled && t.kind === 'schedule')
-  const runNow = () => void act(async () => {
-    const turn = schedule ? (await agentsTriggerService.test(schedule.id)).turn_id
-      : (await service.startTurn(agent.id, RUN_NOW)).turn_id
-    if (turn) onRun(turn)
-  }, 'Could not start a run.')
+  const [starting, setStarting] = useState(false)
+  const runNow = async () => {
+    setStarting(true)
+    await act(async () => {
+      const turn = schedule ? (await agentsTriggerService.test(schedule.id)).turn_id
+        : (await service.startTurn(agent.id, RUN_NOW)).turn_id
+      if (turn) onRun(turn)
+    }, 'Could not start a run.')
+    setStarting(false)
+  }
 
   const openRow = open && rows.find(r => r.id === open.id)
   // Back from a run, focus returns to its row.
@@ -119,6 +124,10 @@ export function ActivityView({ agent, triggers, blocked, runId, onRun, onChat, o
       {rows.length > 0 && <SegmentedControl size="sm" semantics="radio" aria-label="Show runs" value={filter} onChange={v => setFilter(v as RunFilter)}
         items={[{ value: 'all', label: `All · ${counts.all}${more ? '+' : ''}` }, { value: 'failed', label: `Failed · ${counts.failed}${of}` },
           { value: 'trigger', label: `By trigger · ${counts.trigger}${of}` }]} />}
+      {turns !== null && <Flex align="center" gap="10px" wrap="wrap" ml="auto">
+        {blocked && <Text id="run-now-blocked" fontSize="12.5px" color="fg.muted">{blocked}</Text>}
+        <Button size="sm" disabled={!!blocked || starting} aria-describedby={blocked ? 'run-now-blocked' : undefined} onClick={() => void runNow()}><Zap size={13} />Run it now</Button>
+      </Flex>}
     </Flex>
     {turns === null && !error && <Text color="fg.muted">Loading runs…</Text>}
     {shown.length > 0 && <RunsTable rows={shown} onOpen={id => onRun(id)} />}
@@ -131,10 +140,6 @@ export function ActivityView({ agent, triggers, blocked, runId, onRun, onChat, o
         : triggers.length ? 'Its triggers start it, or run it now to check your instructions.'
           : isExtensionBuilder(agent) ? EXTENSION_NO_RUNS
           : 'Nothing starts it yet. Run it now to check your instructions, or add a trigger on the right.'}</Text>
-      <Flex align="center" gap="10px" wrap="wrap">
-        <Button size="sm" disabled={!!blocked} aria-describedby={blocked ? 'run-now-blocked' : undefined} onClick={runNow}><Zap size={13} />Run it now</Button>
-        {blocked && <Text id="run-now-blocked" fontSize="12.5px" color="fg.muted">{blocked}</Text>}
-      </Flex>
     </Flex>}
   </Flex>
 }
