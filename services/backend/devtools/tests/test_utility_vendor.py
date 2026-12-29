@@ -115,7 +115,7 @@ class TheSelectionWins(_Base):
     def test_a_claude_project_still_runs_claude_on_its_own_key(self):
         res = self.extract(self.p, self.chat(self.p, 'claude-haiku-5-5'))
         self.assertEqual(res.status_code, 200, res.content)
-        self.assertTrue(self.served(('anthropic', 'claude-sonnet-5-5')), self.calls)
+        self.assertTrue(self.served(('anthropic', 'claude-sonnet-5-6')), self.calls)
         self.assertEqual(self.calls[0]['key'], 'sk-ant-own')
 
     def test_an_id_no_catalog_names_is_refused_never_sent_to_anthropic(self):

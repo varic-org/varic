@@ -53,8 +53,8 @@ MODEL_CATALOG = [
         "tier": "frontier"
     },
     {
-        "id": "claude-opus-5-5",
-        "name": "Opus 5.5",
+        "id": "claude-opus-5-6",
+        "name": "Opus 5.6",
         "provider": "anthropic",
         "dialect": "claude",
         "capabilities": [
@@ -80,8 +80,8 @@ MODEL_CATALOG = [
         "tier": "best"
     },
     {
-        "id": "claude-sonnet-5-5",
-        "name": "Sonnet 5.5",
+        "id": "claude-sonnet-5-6",
+        "name": "Sonnet 5.6",
         "provider": "anthropic",
         "dialect": "claude",
         "capabilities": [
@@ -95,7 +95,7 @@ MODEL_CATALOG = [
             "xhigh",
             "max"
         ],
-        "default_reasoning_level": "high",
+        "default_reasoning_level": "medium",
         "context_window": 1000000,
         "aliases": [
             "sonnet"
@@ -279,7 +279,7 @@ MODEL_CATALOG = [
         "pricing": {
             "input": 3.0,
             "output": 15.0,
-            "cache_read": 3.0,
+            "cache_read": 0.15,
             "cache_write": 0.0
         },
         "tier": "best"
@@ -299,10 +299,30 @@ MODEL_CATALOG = [
         "pricing": {
             "input": 1.5,
             "output": 7.5,
-            "cache_read": 1.5,
+            "cache_read": 0.075,
             "cache_write": 0.0
         },
         "default": True,
+        "tier": "mid"
+    },
+    {
+        "id": "gemini-helium",
+        "name": "Gemini Helium",
+        "provider": "google",
+        "dialect": "pi",
+        "capabilities": [
+            "images"
+        ],
+        "context_window": 1000000,
+        "aliases": [],
+        "selectable": True,
+        "auxiliary": False,
+        "pricing": {
+            "input": 1.5,
+            "output": 7.5,
+            "cache_read": 0.075,
+            "cache_write": 0.0
+        },
         "tier": "mid"
     },
     {
@@ -318,9 +338,9 @@ MODEL_CATALOG = [
         "selectable": True,
         "auxiliary": False,
         "pricing": {
-            "input": 0.75,
-            "output": 3.75,
-            "cache_read": 0.75,
+            "input": 1.5,
+            "output": 7.5,
+            "cache_read": 0.15,
             "cache_write": 0.0
         },
         "tier": "mid"

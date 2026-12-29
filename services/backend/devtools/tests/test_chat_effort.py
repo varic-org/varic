@@ -25,7 +25,7 @@ class ChatEffortTest(TestCase):
         guard). 'turbo' is on nobody's ladder; 'none' is GPT's, not Haiku's."""
 
         for payload in (
-            {'message': 'hi', 'model': 'claude-opus-5-5', 'effort': 'turbo'},
+            {'message': 'hi', 'model': 'claude-opus-5-6', 'effort': 'turbo'},
             {'message': 'hi', 'model': 'claude-haiku-5-5', 'effort': 'none'},
         ):
             resp = self.client.post(
@@ -40,7 +40,7 @@ class ChatEffortTest(TestCase):
     def test_chat_stream_off_ladder_effort_is_a_400_before_the_stream(self):
         resp = self.client.post(
             f'/api/devtools/chat/stream/?project_id={self.project.id}',
-            data=_json.dumps({'message': 'hi', 'model': 'claude-opus-5-5', 'effort': 'turbo'}),
+            data=_json.dumps({'message': 'hi', 'model': 'claude-opus-5-6', 'effort': 'turbo'}),
             content_type='application/json',
         )
         self.assertEqual(resp.status_code, 400, resp.content)

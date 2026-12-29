@@ -216,13 +216,13 @@ class PassCaptureTests(_Base):
 
     def test_a_free_form_step_names_the_model_it_was_actually_sent(self):
         """The event names the id on the wire — the step's own, never swapped."""
-        ctx = self._ctx({'input': {'value': 1}, 'instructions': 'go', 'model': 'claude-sonnet-5-5'})
+        ctx = self._ctx({'input': {'value': 1}, 'instructions': 'go', 'model': 'claude-sonnet-5-6'})
         client = _FakeAnthropic([_reply([_text('ok')])])
         with metrics.capturing(ctx), patch('anthropic.Anthropic', return_value=client):
             run_builder.AgentExec(self.project).run(ctx)
         (got,) = _events(ctx.trace)
         self.assertEqual(got['model'], client.messages.calls[-1]['model'])
-        self.assertEqual(got['model'], 'claude-sonnet-5-5')
+        self.assertEqual(got['model'], 'claude-sonnet-5-6')
         self.assertIsInstance(got['cost_usd'], float)
         self.assertIsInstance(got['input_tokens'], int)
 

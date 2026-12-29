@@ -31,7 +31,7 @@ from ..factories import project_connections, scan_answers
 from ..models import Project, ProjectRulebook
 from .test_runs_here import TOKEN, _Base
 
-CLAUDE, GPT = 'claude-sonnet-5-5', 'gpt-6.2-sol'
+CLAUDE, GPT = 'claude-sonnet-5-6', 'gpt-6.2-sol'
 REFUSED_401 = 'Anthropic rejected the API key (401) — fix the key in project settings. CLI said: x'
 
 

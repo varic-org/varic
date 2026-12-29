@@ -15,7 +15,7 @@ from ..slugs import SLUG_RE, repo_slug
 
 class PricingTests(TestCase):
     def test_known_model_returns_decimal(self):
-        result = compute_cost_usd('claude-sonnet-5-5', 1_000_000, 1_000_000)
+        result = compute_cost_usd('claude-sonnet-5-6', 1_000_000, 1_000_000)
         # 1M input * $2/M + 1M output * $10/M = $12.00
         self.assertIsInstance(result, Decimal)
         self.assertEqual(result, Decimal('12.00'))

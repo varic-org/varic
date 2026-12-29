@@ -311,7 +311,7 @@ class UnpinnedModelChoiceTests(_Base):
     def test_a_claude_model_on_an_unpinned_project_never_acquires_a_vendor(self):
         """The other direction, and the one a model-first rule could get wrong: an
         Anthropic row stays on the Anthropic path."""
-        self.assertEqual(chat_vendor_rounds.vendor_provider(self.project, 'claude-sonnet-5-5'), '')
+        self.assertEqual(chat_vendor_rounds.vendor_provider(self.project, 'claude-sonnet-5-6'), '')
         # A BYO id the catalog cannot attribute has no vendor to name either.
         self.assertEqual(chat_vendor_rounds.vendor_provider(self.project, 'some-byo-id'), '')
 

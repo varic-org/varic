@@ -11,7 +11,7 @@ from .. import llm_tokens, setup_models, setup_pick
 from ..models import HostWork, ProjectCredential, ProjectSetupRecipe
 from .test_setup_box_talk import BoxTalkCase
 
-PICK = 'claude-opus-5-5'
+PICK = 'claude-opus-5-6'
 OTHER_VENDOR = 'gpt-6.1-terra'
 GATEWAY = 'openrouter/anthropic/claude-sonnet-4.5'
 TYPED = 'anthropic/claude-next-preview'

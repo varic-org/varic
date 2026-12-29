@@ -167,13 +167,13 @@ test('the setup model changes only when nothing is running, waiting or stopping'
 
 test('a pick is saved through the capture path', async () => {
   globalThis.__posts = []
-  await setupApi.setSetupModel(3, 'claude-opus-5-5')
-  assert.deepEqual(globalThis.__posts, [{ setup_model: 'claude-opus-5-5' }])
+  await setupApi.setSetupModel(3, 'claude-opus-5-6')
+  assert.deepEqual(globalThis.__posts, [{ setup_model: 'claude-opus-5-6' }])
 })
 
 test('with a pick, the gate is the pick\'s, not the project\'s AI', () => {
   const projectGate = { title: 'Connect OpenAI', line: 'Connect OpenAI first.', server: false }
-  assert.equal(L.setupModelGate({ picked: 'claude-opus-5-5', missing: '' }, projectGate), null)
+  assert.equal(L.setupModelGate({ picked: 'claude-opus-5-6', missing: '' }, projectGate), null)
   assert.deepEqual(L.setupModelGate({ picked: 'gpt-6.1-terra', missing: 'OpenAI is not connected.' }, null),
     { title: '', line: 'OpenAI is not connected.', server: false })
   assert.equal(L.setupModelGate({ picked: '', missing: '' }, projectGate), projectGate)

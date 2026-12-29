@@ -41,7 +41,7 @@ from ..models import Project
 from .test_box_inproc import _git
 
 TOKEN = 'sk-ant-oat-FAKE-not-a-real-token'
-MODEL = 'claude-sonnet-5-5'
+MODEL = 'claude-sonnet-5-6'
 OPTIONS = '/api/devtools/model-access/options/'
 SENTENCE = (
     'A team project uses an Anthropic API key. A Claude subscription can only be used by '

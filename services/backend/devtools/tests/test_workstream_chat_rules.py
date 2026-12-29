@@ -87,7 +87,7 @@ class ChatWorkstreamRules(ChatCase):
         say = lambda: agents_inbox.post(agents_inbox.Source.APP, agent=agent, session=build['session'], text='go')  # noqa: E731  # fmt: skip
         with self.assertRaisesMessage(ValueError, 'Choose a model first.'):
             say()
-        Agent.objects.filter(pk=agent.pk).update(provider='anthropic', model='claude-sonnet-5-5')
+        Agent.objects.filter(pk=agent.pk).update(provider='anthropic', model='claude-sonnet-5-6')
         agent.refresh_from_db()
         first = self.step(build, 'a\nb\n', 'add b')
         self.client.post(f'/api/agents/turns/{first.id}/revert/')
@@ -126,8 +126,8 @@ class ChatWorkstreamRules(ChatCase):
         loose = {'worktree': False, 'rules': [{'pattern': 'shell', 'action': 'allow'}]}
         self.assertEqual(self.client.patch(url, loose, 'application/json').status_code, 400)
         self.assertEqual(self.client.delete(url).status_code, 400)
-        self.assertEqual(self.client.patch(url, {'model': 'claude-opus-5-5'}, 'application/json').status_code, 200)  # fmt: skip
+        self.assertEqual(self.client.patch(url, {'model': 'claude-opus-5-6'}, 'application/json').status_code, 200)  # fmt: skip
         agent.refresh_from_db()
-        self.assertEqual((agent.worktree, agent.rules, agent.model), (True, [], 'claude-opus-5-5'))
+        self.assertEqual((agent.worktree, agent.rules, agent.model), (True, [], 'claude-opus-5-6'))
         with self.assertRaisesMessage(ValueError, 'Open a workstream'):
             agents_inbox.post(agents_inbox.Source.APP, agent=agent, session=None, text='go')

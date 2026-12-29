@@ -88,7 +88,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_claude_model_keeps_the_agent_sdk_runner(self):
         self.assertIsInstance(
-            self._inner(agent_sdk.get_runner(model='claude-sonnet-5-5')), agent_sdk._AgentSDKRunner
+            self._inner(agent_sdk.get_runner(model='claude-sonnet-5-6')), agent_sdk._AgentSDKRunner
         )
 
     def test_an_unadapted_dialect_refuses_instead_of_borrowing_the_claude_sdk(self):

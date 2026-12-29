@@ -4,7 +4,7 @@ from unittest import addModuleCleanup, mock
 
 from ..extension import agent as extension_agent
 
-MODEL = 'claude-sonnet-5-5'
+MODEL = 'claude-sonnet-5-6'
 
 
 def setUpModule():

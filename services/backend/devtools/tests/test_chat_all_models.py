@@ -35,7 +35,7 @@ from ..factories import mkproject, vendor_model
 from ..models import DevToolsMessage, Project, ProjectCredential
 from .test_local_box import _Create
 
-GPT, GEMINI, CLAUDE = 'gpt-6-luna', 'gemini-4-hydrogen', 'claude-sonnet-5-5'
+GPT, GEMINI, CLAUDE = 'gpt-6-luna', 'gemini-4-hydrogen', 'claude-sonnet-5-6'
 SERVED = f'{model_catalog_gen.ENDPOINT_PREFIX}stub-model'
 ON_DESKTOP = settings.SETTINGS_MODULE == 'config.settings_desktop'
 #: Every runtime chat serves, on every plane: there is no switch.

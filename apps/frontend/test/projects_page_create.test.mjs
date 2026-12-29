@@ -54,7 +54,7 @@ async function create(...args) {
 }
 // name, repo, anthropicKey, rulebook, model, oauthToken, folder,
 // appEnv, providerKeys, setup, modelAccess, myModel, aiScope, workspaceId
-const desktopClaude = () => { desktop = true; return create('demo', '', undefined, false, 'claude-sonnet-5-5', 'sk-ant-oat-tok', '/x',
+const desktopClaude = () => { desktop = true; return create('demo', '', undefined, false, 'claude-sonnet-5-6', 'sk-ant-oat-tok', '/x',
   undefined, undefined, false, 'subscription', undefined, 'workspace', 9) }
 
 beforeEach(() => { calls.length = 0; desktop = false })
@@ -68,7 +68,7 @@ test('desktop: a Claude sign-in the shell could not keep for the workspace choos
 test('desktop: a sign-in the workspace holds makes the project’s model the workspace’s, there', async () => {
   shellAnswer = { ok: true, project: { id: 7 } }
   await desktopClaude()
-  assert.deepEqual(calls.filter(c => c[0] === 'setWorkspaceModel'), [['setWorkspaceModel', 9, 'claude-sonnet-5-5']])
+  assert.deepEqual(calls.filter(c => c[0] === 'setWorkspaceModel'), [['setWorkspaceModel', 9, 'claude-sonnet-5-6']])
 })
 
 test('web: the keys go to the workspace the project was created in, not the one the wizard named', async () => {

@@ -319,7 +319,7 @@ def _boot(state, name, frontend_dist, fallback, extra_env):
             'setup_enabled': False,
             # The model is chosen, as the create wizard always does: Claude, paid by the
             # subscription below.
-            'model': 'claude-sonnet-5-5',
+            'model': 'claude-sonnet-5-6',
             'model_access': 'subscription',
         },
     )

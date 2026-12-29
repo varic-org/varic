@@ -60,7 +60,7 @@ class ChatCase(TestCase):
     def live(self, box):
         WorkerHost.objects.filter(pk=box.pk).update(last_seen_at=timezone.now(), work_kinds=['agents'])  # fmt: skip
 
-    def create(self, picked='claude-sonnet-5-5', **more):
+    def create(self, picked='claude-sonnet-5-6', **more):
         """A workstream as the dialog makes it; `picked` is the model the person chose for its chat."""
         made = self.client.post(self.streams, {'name': 'Dark mode', **more}, 'application/json')
         Agent.objects.filter(template='workstream').update(provider='anthropic', model=picked)

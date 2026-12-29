@@ -264,7 +264,7 @@ def main():
                 'rulebook_enabled': True,
                 # The model is chosen, as the create wizard always does: Claude on the
                 # subscription token stored below.
-                'model': 'claude-sonnet-5-5',
+                'model': 'claude-sonnet-5-6',
                 'model_access': 'subscription',
             },
         )

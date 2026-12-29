@@ -12,6 +12,7 @@
     "default": "true on the ONE row per provider that new projects/chats start on; without it the first selectable row wins (so list order can't silently change the default)"
   },
   "_codex_ladder_note": "Ladders per developers.openai.com/api/docs/models (2026-12-17): gpt-6.3-astra and gpt-6.2-sol accept low..max; gpt-6.1-terra and gpt-6-luna also accept 'none' (no reasoning, distinct from unset = no flag sent). Prices are the Standard tier, short context (<=272k input tokens), from developers.openai.com/api/docs/pricing (2026-12-17); a longer request bills higher.",
+  "_gemini_price_note": "gemini-3.8-flash carries its price from 2027-01-01; llm_core/catalog/pricing.py bills the lower price it had before that day.",
   "_namespaces": "RESERVED id prefixes for a gateway: a provider with NO model rows here, because its models are the gateway's own list, unknown at build time (the precedent is `endpoint/<name>`, a model on the user's server). An id is `<provider>/<the gateway's own id>`, and a gateway's own id is always `<vendor>/<model>`: `openrouter/anthropic/claude-sonnet-4.5` runs on `dialect` and is handed `anthropic/claude-sonnet-4.5`. A bare `anthropic/x` stays a typed Anthropic id. A namespace may not be a provider of any model row. The app's copy of the prefixes is written by `python3 infra/scripts/gen_providers.py`.",
   "_namespace_id": "what follows a namespace's prefix, as ONE pattern every plane matches whole (Python re.fullmatch; the app's copy anchors it): `<vendor>/<model>`, both non-empty, VISIBLE ASCII ONLY (0x21-0x7E), so no whitespace or control character of any kind is in an id and no plane's own idea of 'blank' is consulted.",
   "namespace_id": "[!-.0-~]+/[!-~]+",
@@ -48,8 +49,8 @@
       "tier": "frontier"
     },
     {
-      "id": "claude-opus-5-5",
-      "name": "Opus 5.5",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
       "provider": "anthropic",
       "dialect": "claude",
       "capabilities": [
@@ -75,8 +76,8 @@
       "tier": "best"
     },
     {
-      "id": "claude-sonnet-5-5",
-      "name": "Sonnet 5.5",
+      "id": "claude-sonnet-5-6",
+      "name": "Sonnet 5.6",
       "provider": "anthropic",
       "dialect": "claude",
       "capabilities": [
@@ -90,7 +91,7 @@
         "xhigh",
         "max"
       ],
-      "default_reasoning_level": "high",
+      "default_reasoning_level": "medium",
       "context_window": 1000000,
       "aliases": [
         "sonnet"
@@ -274,7 +275,7 @@
       "pricing": {
         "input": 3.0,
         "output": 15.0,
-        "cache_read": 3.0,
+        "cache_read": 0.15,
         "cache_write": 0.0
       },
       "tier": "best"
@@ -294,10 +295,30 @@
       "pricing": {
         "input": 1.5,
         "output": 7.5,
-        "cache_read": 1.5,
+        "cache_read": 0.075,
         "cache_write": 0.0
       },
       "default": true,
+      "tier": "mid"
+    },
+    {
+      "id": "gemini-helium",
+      "name": "Gemini Helium",
+      "provider": "google",
+      "dialect": "pi",
+      "capabilities": [
+        "images"
+      ],
+      "context_window": 1000000,
+      "aliases": [],
+      "selectable": true,
+      "auxiliary": false,
+      "pricing": {
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.075,
+        "cache_write": 0.0
+      },
       "tier": "mid"
     },
     {
@@ -313,9 +334,9 @@
       "selectable": true,
       "auxiliary": false,
       "pricing": {
-        "input": 0.75,
-        "output": 3.75,
-        "cache_read": 0.75,
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.15,
         "cache_write": 0.0
       },
       "tier": "mid"

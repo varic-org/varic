@@ -2,6 +2,7 @@
 # The desktop bundles orchestrator/ + runner/ (NOT backend/), so this is copied
 # in to keep the local chat self-contained. Keep in sync with the backend copy.
 import logging
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from .model_catalog_gen import NAMESPACES, provider_for
@@ -13,7 +14,9 @@ MODEL_PRICING: dict[str, tuple[Decimal, Decimal]] = {
     # through) and was absent here, so every step on it priced None and made the run's
     # total None. $10/$50 per MTok, cache reads at 0.1x.
     'claude-fable-5-2': (Decimal('8.00'), Decimal('40.00')),
+    'claude-opus-5-6': (Decimal('4.00'), Decimal('20.00')),
     'claude-opus-5-5': (Decimal('4.00'), Decimal('20.00')),
+    'claude-sonnet-5-6': (Decimal('2.00'), Decimal('10.00')),
     'claude-sonnet-5-5': (Decimal('2.00'), Decimal('10.00')),
     # Haiku 5.5: $0.10/$0.50 up to 100K prompt tokens ($0.50/$2.50 beyond); the base rate.
     'claude-haiku-5-5': (Decimal('0.10'), Decimal('0.50')),
@@ -36,12 +39,12 @@ MODEL_PRICING: dict[str, tuple[Decimal, Decimal]] = {
     'gpt-5.6-luna': (Decimal('1.00'), Decimal('6.00')),
     # Gemini rows (pi dialect and the HTTP loop) — Google's paid-tier list price
     # (ai.google.dev/gemini-api/docs/pricing, 2026-10-19; Pro at <=200k prompt tokens).
-    # 3.6 Flash is at its price through 2026-12-31 ($1.50/$7.50 from 2027-01-01).
-    # Gemini 4 + 3.8 Flash: aistudio.google.com/docs/pricing, 2026-12-17. 3.8 Flash is at
-    # its introductory price through 2026-12-31.
+    # Gemini 4 + 3.8 Flash: aistudio.google.com/docs/pricing. 3.6 and 3.8 Flash are at their
+    # price through 2026-12-31; PRICE_CHANGES holds the next one.
     'gemini-4-carbon': (Decimal('4.00'), Decimal('20.00')),
     'gemini-4-neon': (Decimal('3.00'), Decimal('15.00')),
     'gemini-4-hydrogen': (Decimal('1.50'), Decimal('7.50')),
+    'gemini-helium': (Decimal('1.50'), Decimal('7.50')),
     'gemini-3.8-flash': (Decimal('0.75'), Decimal('3.75')),
     'gemini-3.1-pro-preview': (Decimal('2.00'), Decimal('12.00')),
     'gemini-3.6-flash': (Decimal('0.75'), Decimal('3.75')),
@@ -68,6 +71,10 @@ MODEL_CACHE_READ_PRICING: dict[str, Decimal] = {
     'gpt-5.6-terra': Decimal('0.25'),
     'gpt-5.6-luna': Decimal('0.10'),
     'gemini-4-carbon': Decimal('0.20'),
+    'gemini-4-neon': Decimal('0.15'),
+    'gemini-4-hydrogen': Decimal('0.075'),
+    'gemini-helium': Decimal('0.075'),
+    'gemini-3.8-flash': Decimal('0.075'),
     'gemini-3.1-pro-preview': Decimal('0.20'),
     'gemini-3.6-flash': Decimal('0.075'),
     'gemini-3.5-flash-lite': Decimal('0.03'),
@@ -76,7 +83,9 @@ MODEL_CACHE_READ_PRICING: dict[str, Decimal] = {
     # which call the API directly and price the read themselves; before them a cached
     # Claude prompt was billed here at the full input rate, 10x over.
     'claude-fable-5-2': Decimal('0.20'),
+    'claude-opus-5-6': Decimal('0.20'),
     'claude-opus-5-5': Decimal('0.20'),
+    'claude-sonnet-5-6': Decimal('0.10'),
     'claude-sonnet-5-5': Decimal('0.10'),
     'claude-haiku-5-5': Decimal('0.01'),
     'claude-fable-5': Decimal('1.00'),
@@ -100,6 +109,26 @@ MODEL_CACHE_WRITE_PRICING: dict[str, Decimal] = {
     for model in MODEL_CACHE_READ_PRICING
     if model.startswith('claude-')
 }
+
+
+# A price the vendor announced for a later day: model -> (first day, input, output, cache read).
+PRICE_CHANGES: dict[str, tuple[date, Decimal, Decimal, Decimal]] = {
+    'gemini-3.8-flash': (date(2027, 1, 1), Decimal('1.50'), Decimal('7.50'), Decimal('0.15')),
+    'gemini-3.6-flash': (date(2027, 1, 1), Decimal('1.50'), Decimal('7.50'), Decimal('0.15')),
+}
+
+
+def _today() -> date:
+    return datetime.now(timezone.utc).date()
+
+
+def rates(model: str) -> tuple[Decimal, Decimal, Decimal]:
+    """Today's (input, output, cache read) $/MTok for a model in MODEL_PRICING."""
+    change = PRICE_CHANGES.get(model)
+    if change and _today() >= change[0]:
+        return change[1:]
+    input_rate, output_rate = MODEL_PRICING[model]
+    return input_rate, output_rate, MODEL_CACHE_READ_PRICING.get(model, input_rate)
 
 
 def compute_cost_usd(
@@ -130,10 +159,9 @@ def compute_cost_usd(
         if provider not in NAMESPACES:
             logger.warning(f'Unknown model for pricing: {model}')
         return None
-    input_rate, output_rate = MODEL_PRICING[model]
+    input_rate, output_rate, read_rate = rates(model)
     cached = min(max(cached_input_tokens or 0, 0), input_tokens)
     written = min(max(cache_write_tokens or 0, 0), input_tokens - cached)
-    read_rate = MODEL_CACHE_READ_PRICING.get(model, input_rate)
     write_rate = MODEL_CACHE_WRITE_PRICING.get(model, input_rate)
     cost = (
         (input_tokens - cached - written) * input_rate

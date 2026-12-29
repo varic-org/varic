@@ -160,7 +160,7 @@ def floor(model: str) -> Decimal:
     context, an image URL a thousand tokens in fifty bytes. An unknown model counts the widest
     context at the dearest rate."""
     rated, known = _rated(model), _named(model, _WINDOWS)
-    rate = pricing.MODEL_PRICING[rated][0] if rated else _TOP_IN
+    rate = pricing.rates(rated)[0] if rated else _TOP_IN
     return Decimal(_WINDOWS[known] if known and _WINDOWS[known] else _TOP_WINDOW) * rate / 1_000_000
 
 

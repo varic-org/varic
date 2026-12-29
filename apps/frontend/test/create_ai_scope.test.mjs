@@ -87,12 +87,12 @@ const named = (calls, name) => calls.filter(([n]) => n === name)
 
 test("'workspace' writes the keys in ONE write, Claude and the server to the workspace, never the project", async () => {
   const { X, calls } = await extras()
-  const caveat = await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o', google: 'g' }, anthropicKey: 'sk-ant', oauthToken: 'sk-ant-oat01-x', myModel, model: 'claude-sonnet-5-5' }, 'workspace', 9)
+  const caveat = await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o', google: 'g' }, anthropicKey: 'sk-ant', oauthToken: 'sk-ant-oat01-x', myModel, model: 'claude-sonnet-5-6' }, 'workspace', 9)
   assert.equal(caveat, null)
   assert.deepEqual(calls, [
     ['saveWorkspaceKeys', 9, { openai: 'sk-o', google: 'g', anthropic: 'sk-ant', subscription: 'sk-ant-oat01-x' }],
     ['endpoint.save', { workspaceId: 9 }, myModel],
-    ['setWorkspaceModel', 9, 'claude-sonnet-5-5'],
+    ['setWorkspaceModel', 9, 'claude-sonnet-5-6'],
   ])
 })
 
@@ -103,8 +103,8 @@ test('the writes go to the workspace the project was created in, not the active 
 })
 
 test('a workspace that already has a model keeps it', async () => {
-  const { X, calls } = await extras({}, [{ ...ws, model: 'claude-opus-5-5' }])
-  await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o' }, model: 'claude-sonnet-5-5' }, 'workspace', 9)
+  const { X, calls } = await extras({}, [{ ...ws, model: 'claude-opus-5-6' }])
+  await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o' }, model: 'claude-sonnet-5-6' }, 'workspace', 9)
   assert.deepEqual(named(calls, 'setWorkspaceModel'), [])
 })
 
@@ -128,7 +128,7 @@ test("'project' is today's path: the project's own keys and server, and no works
 
 test('refused keys fall back to the project, said; the server the workspace took stays there', async () => {
   const { X, calls } = await extras({ saveWorkspaceKeys: refusal('Google refused that key.') })
-  const caveat = await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o', google: 'bad' }, anthropicKey: 'sk-ant', myModel, model: 'claude-sonnet-5-5' }, 'workspace', 9)
+  const caveat = await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o', google: 'bad' }, anthropicKey: 'sk-ant', myModel, model: 'claude-sonnet-5-6' }, 'workspace', 9)
   assert.deepEqual(caveat.parts, ['Saved for this project only — the workspace write failed: Google refused that key.'])
   assert.deepEqual(caveat.doors, ['providers'])
   assert.deepEqual(named(calls, 'putCredentials'), [
@@ -141,7 +141,7 @@ test('refused keys fall back to the project, said; the server the workspace took
 
 test('a refused server falls back alone; keys the workspace took are never copied onto the project', async () => {
   const { X, calls } = await extras({ 'endpoint.save': refusal('That check run expired.') })
-  const caveat = await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o' }, myModel, model: 'claude-sonnet-5-5' }, 'workspace', 9)
+  const caveat = await X.storeCreateExtras(7, { providerKeys: { openai: 'sk-o' }, myModel, model: 'claude-sonnet-5-6' }, 'workspace', 9)
   assert.match(caveat.parts[0], /^Saved for this project only — the workspace write failed: That check run expired\./)
   assert.deepEqual(named(calls, 'putCredentials'), [], 'the landed key stays the workspace\'s alone')
   assert.deepEqual(named(calls, 'endpoint.save').map(c => c[1]), [{ workspaceId: 9 }, 7])
@@ -149,7 +149,7 @@ test('a refused server falls back alone; keys the workspace took are never copie
 
 test('a Claude sign-in the shell could not keep for the workspace chooses no workspace model', async () => {
   const { X, calls } = await extras()
-  await X.storeCreateExtras(7, { model: 'claude-sonnet-5-5', claudeLost: true }, 'workspace', 9)
+  await X.storeCreateExtras(7, { model: 'claude-sonnet-5-6', claudeLost: true }, 'workspace', 9)
   assert.deepEqual(named(calls, 'setWorkspaceModel'), [])
 })
 

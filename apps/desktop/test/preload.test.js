@@ -35,9 +35,9 @@ function loadPreloadSurface() {
 test('preload exposes addProject wired to add-project', async () => {
   const api = loadPreloadSurface();
   assert.equal(typeof api.addProject, 'function');
-  const r = await api.addProject({ name: 'X', model: 'claude-sonnet-5-5' });
+  const r = await api.addProject({ name: 'X', model: 'claude-sonnet-5-6' });
   assert.equal(r.channel, 'add-project');
-  assert.deepEqual(r.payload, { name: 'X', model: 'claude-sonnet-5-5' });
+  assert.deepEqual(r.payload, { name: 'X', model: 'claude-sonnet-5-6' });
 });
 
 test('preload exposes initGitRepo wired to init-git-repo', async () => {

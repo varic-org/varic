@@ -32,7 +32,7 @@ class ProjectAndWorkspaceModel(TransactionTestCase):
         apps = self.migrate(BEFORE)
         Harness = apps.get_model('devtools', 'DevToolsHarness')
         user = User.objects.create_user('own', 'own@t.com', 'pw')
-        row = {'worker_model': 'claude-sonnet-5-5', 'review_model': 'claude-opus-5-5'}
+        row = {'worker_model': 'claude-sonnet-5-6', 'review_model': 'claude-opus-5-6'}
         Harness.objects.get_or_create(pk='codex', defaults={'name': 'ChatGPT', 'is_builtin': True,
                                                             **row})  # fmt: skip
         mine = Harness.objects.create(pk='abc', name='Mine', owner_id=user.pk,

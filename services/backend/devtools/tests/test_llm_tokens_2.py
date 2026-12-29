@@ -29,7 +29,7 @@ class UnpricedCacheTests(TestCase):
         )
         # The live run's shape: a little fresh input, a large cache, a few writes.
         llm_tokens.record(token, vendor='anthropic', path='/v1/messages', status=200,
-                          model='claude-sonnet-5-5', input_tokens=2_000, output_tokens=40_000,
+                          model='claude-sonnet-5-6', input_tokens=2_000, output_tokens=40_000,
                           cache_read_tokens=3_000_000, cache_write_tokens=200_000,
                           cost_usd=None)  # fmt: skip
         top_in = max(r[0] for r in pricing.MODEL_PRICING.values())

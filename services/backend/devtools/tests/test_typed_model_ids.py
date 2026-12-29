@@ -91,7 +91,7 @@ class AgentTypedModelTests(AgentCase):
 @tag('desktop')
 class SurfaceTypedModelTests(AgentCase):
     def test_a_stored_model_takes_a_typed_id_with_its_vendor_but_not_a_bare_or_malformed_one(self):
-        for good in (OPENAI_TYPED, GEMINI_TYPED, 'claude-opus-5-5', 'openrouter/x/y'):
+        for good in (OPENAI_TYPED, GEMINI_TYPED, 'claude-opus-5-6', 'openrouter/x/y'):
             self.assertEqual(validate_model(good), good)
         for bad in (
             'gemini-9-pro',

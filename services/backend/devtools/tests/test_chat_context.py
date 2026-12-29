@@ -32,7 +32,7 @@ from .test_chat_usage_rounds import _Round, _usage
 from .test_chat_vendor_rounds import _Base
 
 BIG = 'x' * 4_000
-_MODEL = 'claude-sonnet-5-5'
+_MODEL = 'claude-sonnet-5-6'
 KIMI = 'openrouter/moonshotai/kimi-k2'
 
 
@@ -114,7 +114,7 @@ class TheWindowEveryPathLooksUp(_Turn):
         self.assertIsNone(chat_vendor_rounds.vendor_window(self.project, 'openrouter/no/such'))
 
     def test_a_claude_model_on_the_subscription_has_the_catalogs_window(self):
-        self.assertEqual(chat_vendor_rounds.vendor_window(self.project, 'claude-sonnet-5-5'), 1_000_000)  # fmt: skip
+        self.assertEqual(chat_vendor_rounds.vendor_window(self.project, 'claude-sonnet-5-6'), 1_000_000)  # fmt: skip
 
     def test_the_vendor_loop_is_handed_the_same_window(self):
         self.project.provider_pin = 'openai'
@@ -145,7 +145,7 @@ class TheDoneFrame(_Turn):
         row = DevToolsMessage.objects.get(id=done['message_id'])
         self.assertEqual(row.context_tokens, 1_000)  # not the 940 that carried the file body
         self.assertEqual(done['context']['used'], 1_000 + len('the answer') // 4)
-        self.assertEqual(done['context']['model_label'], 'Sonnet 5.5')
+        self.assertEqual(done['context']['model_label'], 'Sonnet 5.6')
         self.assertEqual(
             {k: done['context'][k] for k in ('model', 'compressed', 'compressed_pending')},
             {'model': _MODEL, 'compressed': False, 'compressed_pending': False},

@@ -16,7 +16,17 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+### Added
+- Gemini Helium in every model picker, beside Gemini 4 Hydrogen, which stays Gemini's default.
+
+### Changed
+- Claude Opus 5.6 and Sonnet 5.6 replace Opus 5.5 and Sonnet 5.5 in every model picker, at the
+  same price. Saved choices of the old two move to the new ones. Sonnet's default reasoning level
+  is now Medium.
+
 ### Fixed
+- Cached input on Gemini 4 Neon, Gemini 4 Hydrogen and Gemini 3.8 Flash is priced at Google's cached
+  rate, not the full one. Gemini 3.8 Flash is priced at its new, doubled rate from January 1, 2027.
 - The pull request a workstream opens names its linked ticket in the description, not only in
   the title.
 - A new workstream opens on the project's model, an OpenRouter model or a typed model ID included.

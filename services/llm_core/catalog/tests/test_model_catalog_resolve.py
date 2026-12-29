@@ -24,15 +24,15 @@ class DefaultModelTest(unittest.TestCase):
     def test_both_connected_picks_claude(self):
         # Opus is pinned with `default: true` — adding Fable ABOVE it in the
         # list must not change what new projects start on.
-        self.assertEqual(gen.default_model(['anthropic', 'openai']), 'claude-opus-5-5')
+        self.assertEqual(gen.default_model(['anthropic', 'openai']), 'claude-opus-5-6')
         # order of the caller's list must not matter
-        self.assertEqual(gen.default_model(['openai', 'anthropic']), 'claude-opus-5-5')
+        self.assertEqual(gen.default_model(['openai', 'anthropic']), 'claude-opus-5-6')
 
     def test_only_openai_picks_gpt(self):
         self.assertEqual(gen.default_model(['openai']), 'gpt-6.2-sol')
 
     def test_only_anthropic_picks_claude(self):
-        self.assertEqual(gen.default_model(['anthropic']), 'claude-opus-5-5')
+        self.assertEqual(gen.default_model(['anthropic']), 'claude-opus-5-6')
 
     def test_nothing_connected_is_no_model_never_a_vendor(self):
         # No vendor is anyone's default (R577): nothing connected has selected nothing.
@@ -60,7 +60,7 @@ class PickerDataTest(unittest.TestCase):
     def test_models_for_provider(self):
         self.assertEqual(
             [m['id'] for m in gen.models_for_provider('anthropic')],
-            ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
+            ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'],
         )
         self.assertEqual(
             [m['id'] for m in gen.models_for_provider('openai')],
@@ -93,8 +93,8 @@ class PickerDataTest(unittest.TestCase):
         self.assertEqual(gen.reasoning_levels('gpt-6.1-terra'), ['none', *full])
         for claude in (
             'claude-fable-5-2',
-            'claude-opus-5-5',
-            'claude-sonnet-5-5',
+            'claude-opus-5-6',
+            'claude-sonnet-5-6',
             'claude-haiku-5-5',
         ):
             self.assertEqual(gen.reasoning_levels(claude), full, claude)
@@ -166,10 +166,10 @@ class RoleResolutionTest(unittest.TestCase):
 
 class SupportedByRuntimeTest(unittest.TestCase):
     def test_cataloged_row_routes_by_dialect_only(self):
-        self.assertTrue(gen.supported_by_runtime('claude-opus-5-5', 'claude'))
+        self.assertTrue(gen.supported_by_runtime('claude-opus-5-6', 'claude'))
         # One model → ONE runtime (revised D10): even though pi could technically
         # serve an anthropic model, the catalog row says claude.
-        self.assertFalse(gen.supported_by_runtime('claude-opus-5-5', 'pi'))
+        self.assertFalse(gen.supported_by_runtime('claude-opus-5-6', 'pi'))
 
     def test_uncataloged_vendor_shapes(self):
         self.assertTrue(gen.supported_by_runtime('claude-x-9', 'claude'))
@@ -182,7 +182,7 @@ class SupportedByRuntimeTest(unittest.TestCase):
 
     def test_empty_and_unknown_runtime(self):
         self.assertFalse(gen.supported_by_runtime('', 'claude'))
-        self.assertFalse(gen.supported_by_runtime('claude-opus-5-5', 'gemini'))
+        self.assertFalse(gen.supported_by_runtime('claude-opus-5-6', 'gemini'))
 
     def test_validation_rejects_a_removed_model(self):
         # A model absent from the catalog must fail harness validation, which keys its

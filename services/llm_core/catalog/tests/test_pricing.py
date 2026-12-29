@@ -5,7 +5,9 @@ fabricated discount. Pinned on the caching PR's one live run so the panel's doll
 is the invoice's, not a rounding of it."""
 
 import unittest
+from datetime import date
 from decimal import Decimal
+from unittest import mock
 
 from llm_core.catalog import pricing
 
@@ -43,6 +45,33 @@ class CacheWriteRateTests(unittest.TestCase):
                     pricing.MODEL_CACHE_WRITE_PRICING[model],
                     pricing.MODEL_PRICING[model][0] * Decimal('1.25'),
                 )
+
+
+class APriceChangesOnItsDay(unittest.TestCase):
+    def cost(self, model, day):
+        with mock.patch.object(pricing, '_today', return_value=day):
+            return pricing.compute_cost_usd(
+                model, 2_000_000, 1_000_000, cached_input_tokens=1_000_000
+            )
+
+    def test_gemini_flash_doubles_on_new_years_day(self):
+        for model in ('gemini-3.8-flash', 'gemini-3.6-flash'):
+            with self.subTest(model=model):
+                self.assertEqual(self.cost(model, date(2026, 12, 31)), Decimal('4.575'))
+                self.assertEqual(self.cost(model, date(2027, 1, 1)), Decimal('9.15'))
+
+    def test_a_model_with_no_change_costs_the_same_on_both_days(self):
+        for model in ('gemini-4-hydrogen', 'claude-opus-5-6'):
+            with self.subTest(model=model):
+                self.assertEqual(
+                    self.cost(model, date(2026, 12, 31)), self.cost(model, date(2027, 1, 1))
+                )
+
+    def test_gemini_4_cached_input_is_billed_at_the_cached_rate(self):
+        for model, want in (('gemini-4-neon', '0.15'), ('gemini-helium', '0.075')):
+            with self.subTest(model=model):
+                got = pricing.compute_cost_usd(model, 1_000_000, 0, cached_input_tokens=1_000_000)
+                self.assertEqual(got, Decimal(want))
 
 
 class AGatewaysModelIsUnpricedByDesign(unittest.TestCase):

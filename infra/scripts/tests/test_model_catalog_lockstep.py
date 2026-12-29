@@ -58,11 +58,11 @@ class GoldenValuesTest(unittest.TestCase):
     (2026-08-05) and are asserted as an addition, not a replacement."""
 
     # 2026-12 catalog: each vendor's rows replaced in place, frontier first. Stored
-    # choices of the old ids were moved by devtools 0202 / agentbuilder 0029.
+    # choices of the old ids were moved by devtools 0202 + 0225 / agentbuilder 0029 + 0035.
     CLAUDE = [
         ('claude-fable-5-2', 'Fable 5.2'),
-        ('claude-opus-5-5', 'Opus 5.5'),
-        ('claude-sonnet-5-5', 'Sonnet 5.5'),
+        ('claude-opus-5-6', 'Opus 5.6'),
+        ('claude-sonnet-5-6', 'Sonnet 5.6'),
         ('claude-haiku-5-5', 'Haiku 5.5'),
     ]
     OPENAI = [
@@ -81,6 +81,7 @@ class GoldenValuesTest(unittest.TestCase):
         ('gemini-4-carbon', 'Gemini 4 Carbon'),
         ('gemini-4-neon', 'Gemini 4 Neon'),
         ('gemini-4-hydrogen', 'Gemini 4 Hydrogen'),
+        ('gemini-helium', 'Gemini Helium'),
         ('gemini-3.8-flash', 'Gemini 3.8 Flash'),
         ('gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite'),
     ]
@@ -96,8 +97,8 @@ class GoldenValuesTest(unittest.TestCase):
             gen.aliases(),
             {
                 'fable': 'claude-fable-5-2',
-                'opus': 'claude-opus-5-5',
-                'sonnet': 'claude-sonnet-5-5',
+                'opus': 'claude-opus-5-6',
+                'sonnet': 'claude-sonnet-5-6',
                 'haiku': 'claude-haiku-5-5',
             },
         )
@@ -165,9 +166,8 @@ class ThinkingAlwaysTest(unittest.TestCase):
     also describes the GPT rows, which do not always think. This test is the
     guard against the indicator silently spreading to a row it would lie about.
 
-    Why each row (2026-12-17, Claude API model docs): Fable 5.2 and Opus 5.5 reject
-    thinking:{type:'disabled'} at every effort. Sonnet 5.5 rejects it too (its only
-    off-switch is `between_tools`, which no varic seam sends) and Haiku 5.5 runs
+    Why each row (Claude API model docs): Fable 5.2, Opus 5.6 and Sonnet 5.6 reject
+    thinking:{type:'disabled'} at every effort, and Haiku 5.5 runs
     adaptive when `thinking` is omitted — and no varic seam sends 'disabled' (a
     toggle's off leaves the field untouched), so on every call varic makes, all
     four think."""
@@ -177,7 +177,7 @@ class ThinkingAlwaysTest(unittest.TestCase):
             m['id'] for m in gen.MODEL_CATALOG if 'thinking-always' in (m.get('capabilities') or ())
         ]
         self.assertEqual(
-            rows, ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
+            rows, ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5']
         )
 
     def test_no_row_claims_both_always_and_a_toggle(self):

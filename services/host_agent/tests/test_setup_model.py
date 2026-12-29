@@ -25,7 +25,7 @@ class OnThisComputerTest(unittest.TestCase):
         with _found('claude'):
             token = conversation_kwargs(
                 {
-                    'setup_model': 'claude-sonnet-5-5',
+                    'setup_model': 'claude-sonnet-5-6',
                     'auth_mode': 'subscription',
                     'oauth_token': 'zz-tok',
                 },
@@ -33,7 +33,7 @@ class OnThisComputerTest(unittest.TestCase):
             )['oauth_token']
             key = conversation_kwargs(
                 {
-                    'setup_model': 'claude-sonnet-5-5',
+                    'setup_model': 'claude-sonnet-5-6',
                     'auth_mode': 'api_key',
                     'anthropic_key': 'zz-key',
                 },
@@ -42,7 +42,7 @@ class OnThisComputerTest(unittest.TestCase):
         self.assertEqual(token.cli_path, '/pinned/claude')
         self.assertEqual(type(token).__name__, 'SubscriptionToken')
         self.assertEqual(type(key['oauth_token']).__name__, 'ApiKey')
-        self.assertEqual(key['model'], 'claude-sonnet-5-5')
+        self.assertEqual(key['model'], 'claude-sonnet-5-6')
 
     def test_a_chatgpt_project_spends_its_openai_key_and_no_claude_credential(self):
         cred = {
@@ -153,7 +153,7 @@ class OwnServerTest(unittest.TestCase):
 
 class OnABoxTest(unittest.TestCase):
     def test_claude_through_the_proxy(self):
-        cred = {'setup_model': 'claude-sonnet-5-5', 'llm_token': 'vjt_zz', 'llm_base_urls': PROXY}
+        cred = {'setup_model': 'claude-sonnet-5-6', 'llm_token': 'vjt_zz', 'llm_base_urls': PROXY}
         with _found('claude'):
             credential = conversation_kwargs(cred, '/zz/home', where='this worker')['oauth_token']
         self.assertEqual(type(credential).__name__, 'ApiKey')
@@ -186,7 +186,7 @@ class NotReadyTest(unittest.TestCase):
         keys = {'openai': 'k', 'google': 'k'}
         for model, cli in (
             ('gpt-6.1-terra', 'Codex'),
-            ('claude-sonnet-5-5', 'Claude'),
+            ('claude-sonnet-5-6', 'Claude'),
         ):
             cred = {'setup_model': model, 'anthropic_key': 'k', 'provider_keys': keys}
             with self.subTest(cli=cli), _found(), self.assertRaises(NotReady) as caught:

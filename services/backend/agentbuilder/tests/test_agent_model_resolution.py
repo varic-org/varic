@@ -22,8 +22,8 @@ class AgentModelResolutionTests(unittest.TestCase):
     def test_legacy_aliases_resolve_to_the_same_ids_as_before(self):
         # The only three values the old 3-item builder Select could ever write.
         for alias, expected in {
-            'opus': 'claude-opus-5-5',
-            'sonnet': 'claude-sonnet-5-5',
+            'opus': 'claude-opus-5-6',
+            'sonnet': 'claude-sonnet-5-6',
             'haiku': 'claude-haiku-5-5',
         }.items():
             with self.subTest(alias=alias):
@@ -35,7 +35,7 @@ class AgentModelResolutionTests(unittest.TestCase):
         self.assertEqual(_resolve_agent_model('fable'), 'claude-fable-5-2')
 
     def test_a_real_catalog_id_passes_through(self):
-        self.assertEqual(_resolve_agent_model('claude-opus-5-5'), 'claude-opus-5-5')
+        self.assertEqual(_resolve_agent_model('claude-opus-5-6'), 'claude-opus-5-6')
 
     def test_a_step_naming_nothing_on_a_project_with_nothing_has_no_model(self):
         for value in ['', None, '   ', 'tier:best']:
