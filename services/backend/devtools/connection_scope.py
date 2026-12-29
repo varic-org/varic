@@ -172,12 +172,16 @@ def hidden_by(actor, results) -> dict:
     return out
 
 
+def withheld(actor, project=None, workspace=None):
+    """The place's rows `actor` may NOT use."""
+    limited = visible(project, workspace).filter(access=_model().Access.RESTRICTED)
+    return limited.exclude(_access_q(actor))
+
+
 def closed(actor, project=None, workspace=None) -> dict:
     """`{id: name}` of the place's rows `actor` may NOT use: what a save of theirs leaves as it
     was, and never adds."""
-    limited = visible(project, workspace).filter(access=_model().Access.RESTRICTED)
-    theirs = set(limited.filter(_access_q(actor)).values_list('pk', flat=True))
-    return {pk: name for pk, name in limited.values_list('pk', 'name') if pk not in theirs}
+    return dict(withheld(actor, project, workspace).order_by('pk').values_list('pk', 'name'))
 
 
 def first(project, integration, workspace=None, **filters):

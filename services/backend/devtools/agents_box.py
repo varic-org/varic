@@ -22,6 +22,7 @@ from . import (
     agents_pr_branch,
     agents_seen,
     agents_sources,
+    agents_sources_withheld,
     agents_web,
     branch_truth,
     chat_channels,
@@ -188,6 +189,7 @@ def spec(work: HostWork) -> dict:
         mine = ', '.join(repos)
         note = f"{note} Your GitHub repositories (the github tool's repo): {mine}.".strip()
     sources = '' if fields.get('review') else agents_sources.brief(turn)
+    withheld = '' if fields.get('review') else agents_sources_withheld.line(turn)
     groups = (
         ['memory']
         if fields.get('review')
@@ -220,6 +222,7 @@ def spec(work: HostWork) -> dict:
                 naming,
                 rules,
                 sources,
+                withheld,
                 notes.untrusted,
                 tools,
                 f'{HONEST} {agents_sources.HONEST}' if sources else HONEST,
