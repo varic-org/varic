@@ -37,7 +37,7 @@ faster-whisper>=1.2.1,<2.0.0
 gunicorn==21.2.0
 # boxlink (services/backend/boxlink/): the box channel is its own small ASGI service, never
 # gunicorn. [standard] brings `websockets`.
-starlette==1.10.0
+starlette==1.11.2
 uvicorn[standard]==0.54.0
 
 # Uploads like any chat LLM (GENERAL_CHAT_SPLIT Phase 5). `llm_core/uploads.py` imports each LAZILY inside the branch that needs it, so a runtime without one answers
