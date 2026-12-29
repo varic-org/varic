@@ -8,6 +8,8 @@ const WEBS = ['webfetch', 'websearch', 'web']
 
 const REASONS: Record<string, string> = {
   'outside the working folder': 'This is outside the project folder.',
+  'runs on another computer': 'This runs on another computer, over ssh.',
+  'may change something on another computer': 'This may change something on another computer, over ssh.',
   'publishes commits': 'This sends your changes to the shared repository.',
   'rewrites shared history': 'This overwrites history other people may rely on. Hard to undo.',
   'deletes files recursively': 'This deletes a folder and everything in it.',
@@ -63,11 +65,17 @@ export function askWords(tool: string, text: string, why?: string): AskWords {
   return { question: 'Let the AI do this?', reason, caption: 'What it will do' }
 }
 
-/** What "always" allows from now on, on the button: every edit, or commands of the card's kinds. */
+const SERVER = 'server:'
+
+/** What "always" allows from now on, on the button: every edit, looking on a server, or
+ *  commands of the card's kinds. */
 export function alwaysWords(kinds?: string[]): string {
   if (!kinds?.length) return 'Always allow this'
   if (kinds.includes('edit')) return 'Allow all edits'
-  return `Always allow ${kinds.join(', ')} commands`
+  const servers = kinds.filter(k => k.startsWith(SERVER)).map(k => k.slice(SERVER.length))
+  const names = kinds.filter(k => !k.startsWith(SERVER))
+  const said = [names.length && `${names.join(', ')} commands`, servers.length && `read-only commands on ${servers.join(', ')}`]
+  return `Always allow ${said.filter(Boolean).join(' and ')}`
 }
 
 /** The exact text under the question: a lone file is shown as its path. */

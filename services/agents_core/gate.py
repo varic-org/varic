@@ -1,8 +1,9 @@
 import json
 import secrets
+import shlex
 import threading
 
-from . import internals, proxy, rules
+from . import internals, proxy, remote, rules
 
 GATES = {}
 POLL_S = 240  # a long wait answers `wait` before a harness's HTTP client gives up
@@ -40,6 +41,10 @@ class Gate:
             text = text.replace(s, '[redacted]')
         return text
 
+    def _leaves(self, words):
+        given = {'command': shlex.join(words)}
+        return rules.outside('bash', given, self.folder, self.reads, self.near)
+
     def always(self, aid, decision):
         p = self.pending.get(aid)
         return rules.from_card(p['card'], decision) if p else []
@@ -75,20 +80,27 @@ class Gate:
             elif (
                 action == 'allow'
                 and self.folder
-                and rules.outside(tool, given, self.folder, self.reads, self.near)
+                and (
+                    rules.outside(tool, given, self.folder, self.reads, self.near)
+                    or rules.changes_server(tool, given)
+                )
             ):
                 kind, shown = rules.subject(tool, given)
                 if kind != 'shell':
                     action, why, card = 'ask', 'outside the working folder', {'once': True}
                 elif not rules.exact(self.rules, shown):
-                    action, why = 'ask', 'outside the working folder'
+                    why, kinds = rules.beyond(self.rules, given, self._leaves)
+                    if tool == 'powershell':  # not this shell's quoting: only the exact command
+                        why, kinds = remote.OUTSIDE, []
+                    if why:
+                        action, card = 'ask', ({'kinds': kinds} if kinds else {})
             if action == 'allow' and self.each and not self.allow_all and not every:
                 asked, kinds = rules.asks(self.rules, tool, given)
                 if asked:
                     action, why, card = 'ask', asked, ({'kinds': kinds} if kinds else {})
             if action == 'allow':
                 return {'decision': 'allow'}
-            if pattern in ALWAYS_ASKS or every:
+            if pattern in ALWAYS_ASKS or every or rules.changes_server(tool, given):
                 card['once'] = True
             text = self.redact(rules.subject(tool, given)[1])
             if every and action == 'ask' and len(text) > rules.LONGEST:

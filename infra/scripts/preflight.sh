@@ -142,6 +142,8 @@ run "API surface: every path the UI and the worker call exists on the backend"  
 # services/agents_core is not a test_gate.py suite, so this line is its only gate.
 run "only ready sandboxed agents see the browser tool" "$PY" -m unittest \
   agents_core.tests.test_agents_browser
+run "an always answer on an ssh card opens that server, never this computer" "$PY" -m unittest \
+  agents_core.tests.test_agents_remote
 
 # The database executor against a REAL Postgres (R383). `integrations/database/tests/test_live.py` proves what
 # the backend asks a driver to do; only a server proves the feature: the read-only session

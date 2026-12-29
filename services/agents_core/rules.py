@@ -7,7 +7,8 @@ from pathlib import Path
 
 from credentials_core.secret_shapes import SHAPE
 
-from . import shell
+from . import remote, server_looks, shell
+from .looks import GIT_LOOKS, HARMLESS, LOOKS, looks, writes
 
 ACTIONS = ('allow', 'ask', 'block')
 
@@ -53,7 +54,6 @@ PATHS = re.compile(
     r'(?<!\w)[A-Za-z]:[\\/][^\s\'"|;&<>]*|~[\\/][^\s\'"|;&<>]*|(?:\.\.[\\/])+[^\s\'"|;&<>]*'
     r'|\$\{?HOME\}?/[^\s\'"|;&<>]*|(?<![\w:/.$}=*?\]-])/[^\s\'"|;&<>]*'
 )
-HARMLESS = ('/dev/null', '/dev/stdin', '/dev/stdout', '/dev/stderr')
 # The files a codex patch touches: `*** Add File: a.py`, `*** Move to: b.py`, ... (codex trims
 # the line first, so an indented header counts too)
 PATCH = re.compile(r'^[^\S\n]*\*\*\* (?:(?:Add|Update|Delete) File|Move to): ([^\n]*)', re.M)
@@ -306,25 +306,6 @@ def _decide(layers, kind, text):
 
 
 EDITS, RUNS = 'changes a file', 'runs a command'
-#: Programs that only look. A chat that asks before every command runs these unasked.
-LOOKS = frozenset(
-    'ls cat head tail wc grep egrep fgrep rg ag pwd echo printf which type file stat du df date '
-    'whoami uname tree sort uniq cut tr diff cmp basename dirname realpath readlink true false '
-    'test [ cd jq column nl od xxd sleep find'.split()
-)
-GIT_LOOKS = frozenset(
-    'status diff log show rev-parse ls-files blame describe shortlog grep'.split()
-)
-FIND_ACTS = ('-delete', '-exec', '-execdir', '-ok', '-okdir', '-fprint', '-fprint0', '-fprintf', '-fls')  # fmt: skip
-#: Options with which a program that looks writes a file or runs another: (letters, long names).
-ACTS = {
-    'sort': ('o', ('--output', '--compress-program')),
-    'rg': ('', ('--pre',)),
-    'tree': ('o', ()),
-    'xxd': ('r', ('--revert',)),
-    'file': ('C', ('--compile',)),
-    'git': ('O', ('--output', '--ext-diff', '--open-files-in-pager')),
-}
 #: Programs a command is named by with its second word (`npm test`, `git commit`).
 TWO_WORDS = frozenset(
     'git npm npx pnpm yarn bun cargo go docker make uv pip pip3 poetry gradle mvn bundle rails '
@@ -337,56 +318,8 @@ NO_KIND = frozenset(
 )
 #: Programs that run what they are handed: a kind only with the module or file they run.
 RUNNERS = frozenset('python python3 node perl ruby php'.split())
-#: Shell words before a command that change nothing about what it runs.
-KEYWORDS = frozenset('then do else elif if while until ! { } time'.split())
 #: Tools that type into a command already running.
 FEEDS = ('write_stdin',)
-QUIET = re.compile(r'\d*>&\d+|(?:\d*|&)>>?/dev/null')
-INTO = re.compile(r'(?:\d*|&)>>?')
-
-
-def _writes(words):
-    """A command that sends its output into a file. The null device and another stream are not
-    files; a `>` inside quotes counts, as the quotes are gone."""
-    for i, w in enumerate(words):
-        if '>' not in w or QUIET.fullmatch(w):
-            continue
-        if not (INTO.fullmatch(w) and i + 1 < len(words) and words[i + 1] in HARMLESS):
-            return True
-    return False
-
-
-def _acts(name, args):
-    letters, names = ACTS.get(name, ('', ()))
-    for w in args:
-        if w.startswith('--'):
-            if any(w == n or w.startswith(n + '=') for n in names):
-                return True
-        elif w.startswith('-') and any(c in w[1:] for c in letters):
-            return True
-    return False
-
-
-def _looks(words):
-    """A command that only reads: a program that looks, run as itself (no `NAME=value`, `env`
-    or `xargs` before it), with no option that writes or runs, sending output to no file."""
-    words = list(words)
-    while words and words[0] in KEYWORDS:
-        words.pop(0)
-    if not words or _writes(words) or shell.bare(words) != words:
-        return False
-    name, args = re.split(r'[\\/]', words[0])[-1], words[1:]
-    if _acts(name, args):
-        return False
-    if name == 'git':
-        while args[:1] == ['-C'] or args[:1] == ['--no-pager']:
-            args = args[2:] if args[0] == '-C' else args[1:]
-        return args[:1] != [] and (args[0] in GIT_LOOKS or args[:2] == ['worktree', 'list'])
-    if name == 'find':
-        return not any(w in FIND_ACTS for w in args)
-    if name == 'uniq':
-        return len([w for w in args if not w.startswith('-')]) < 2
-    return name in LOOKS
 
 
 def _kind_of(bare):
@@ -422,26 +355,33 @@ def asks(rules_, tool, args):
     runs = _shell(args)[2] if isinstance(args, dict) else None
     if runs is None:
         return RUNS, []
-    kinds = []
+    kinds, plain = [], remote.commands(_shell(args)[1]) is not None
     for words in (c for p in runs for c in p):
         bare = shell.bare(words)
-        if not bare or shell.payload(words) is not None or _looks(words):
+        if not bare or shell.payload(words) is not None or looks(words):
             continue  # a shell handed text: the commands inside it are judged themselves
-        if fits(' '.join(bare)) and not _writes(words):
+        if fits(' '.join(bare)) and not writes(words):
             continue
-        kinds.append(None if _writes(words) else _kind_of(bare))
+        if found := remote.server(words) if plain else None:
+            why, server = remote.asks(allowed, found, _risk)
+            if why:
+                kinds.append(server)
+            continue
+        kinds.append(None if writes(words) else _kind_of(bare))
     if not kinds:
         return '', []
     return RUNS, [] if None in kinds else list(dict.fromkeys(kinds))
 
 
 def allows(kinds):
-    """The rules one "always" saves for a card's `kinds`: every edit, or each kind of command
-    with whatever follows it."""
+    """The rules one "always" saves for a card's `kinds`: every edit, looking on a server, or
+    each kind of command with whatever follows it."""
     out = []
     for k in kinds:
         if k == 'edit':
             out.append({'pattern': 'edit', 'action': 'allow'})
+        elif isinstance(k, str) and k.startswith(remote.SERVER):
+            out.append({'pattern': _literal(k), 'action': 'allow'})
         elif isinstance(k, str) and k.strip():
             out += [{'pattern': _literal(k), 'action': 'allow'},
                     {'pattern': f'{_literal(k)} *', 'action': 'allow'}]  # fmt: skip
@@ -458,6 +398,31 @@ def always(text, decision):
     patterns = lines if all(line.startswith('file:') for line in lines) else [text]
     action = 'allow' if decision == 'allow' else 'block'
     return [{'pattern': _literal(p), 'action': action} for p in patterns]
+
+
+def _risk(line):
+    """Why a command line sent to a server asks although the server is allowed, '' when it only
+    looks."""
+    action, why, _ = decide([], 'bash', {'command': line})
+    if action != 'allow':
+        return why
+    return '' if server_looks.reads(line) else remote.CHANGES
+
+
+def changes_server(tool, given):
+    if KINDS.get(tool) != 'shell' or not isinstance(given, dict):
+        return False
+    _, text, runs, _ = _shell(given)
+    return remote.changes(text, [c for p in runs or [] for c in p], _risk)
+
+
+def beyond(rules_, given, leaves):
+    """`remote.beyond` for a shell call: a kind of tool says nothing about where it reaches, so
+    only the person's allow rules for commands count."""
+    _, text, _, files = _shell(given)
+    allowed = [r['pattern'] for r in rules_ if r.get('action') == 'allow']
+    allowed = [p for p in allowed if p not in KIND_WORDS]
+    return (remote.OUTSIDE, []) if files else remote.beyond(allowed, text, leaves, _risk)
 
 
 def exact(rules_, shown):

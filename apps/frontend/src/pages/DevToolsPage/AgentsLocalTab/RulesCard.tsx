@@ -31,6 +31,7 @@ export const ASK_HELP = <Box as="span" display="block">
   <b>Asks by default:</b> git push, rm -rf, publishing packages, the GitHub CLI.<br />
   <b>Your rules come first</b> and can allow, ask or block:<br />
   · a command, with * as a wildcard: <code>npm test*</code><br />
+  · looking on a server over ssh, never changing it: <code>server:my-server</code> (Allow only)<br />
   · a file: <code>file:*.sql</code><br />
   · a kind of tool: <code>read</code>, <code>edit</code>, <code>shell</code>
 </Box>
