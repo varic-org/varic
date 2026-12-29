@@ -246,7 +246,7 @@ export default function AgentsLocalTab({ projectId }: AgentsLocalTabProps) {
       }} />
     : loading ? <PageSkeleton />
     : <Home agents={agents} triggers={triggerRows} health={health} scope={here}
-      triggerCount={triggerCount} triggerFailed={triggerFailed}
+      triggerFailed={triggerFailed}
       onOpen={id => open(id)} onNew={() => start(null)} onTriggers={toTriggers} onUse={start} />
   return <Flex direction="column" h="100%" minH="0" color="fg.default" bg="bg.canvas" layerStyle="ground">
     {healthError && <Flex p="14px" bg="warning.subtle" gap="12px" align="center" role="status">

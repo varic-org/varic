@@ -1,5 +1,5 @@
-// Agents Home: every agent as a sentence row, what needs you, and the
-// ready-made agents. The tab lands here when no agent is open.
+// Agents Home: your agents as a list, the ones that need you first, over the ready-made agents as
+// tiles. The tab lands here when no agent is open.
 import { Box, Button, Flex, Text } from '@varic/ui'
 import { Plus, Zap } from '@varic/ui/icons'
 import type { AgentScope, AgentsHealth, LocalAgent } from '../../../../services/agentsLocalTypes'
@@ -9,11 +9,11 @@ import { startsWhen } from '../AgentRailRow'
 import { setupNeeded } from '../AgentSetup'
 import { EXTENSION_LABEL, isExtensionBuilder } from '../extensionBuilder'
 import { GetAgentsRunning } from '../GetAgentsRunning'
-import { flagOf, homeSummary, nowLine, outcomeLine, waitsOnYou } from '../homeRows'
-import { firstLine } from '../runRows'
+import { flagOf, homeSummary, rowLine, rowState, waitsOnYou } from '../homeRows'
 import { agentScope, scopeKey } from '../agentScope'
+import { stamp, triggerApp } from '../triggerPresentation'
 import { HomeRow } from './HomeRow'
-import type { HomeRowData } from './HomeRow'
+import type { Face, HomeRowData } from './HomeRow'
 import { ReadyMade } from './ReadyMade'
 import { useHomeData } from './useHomeData'
 
@@ -22,7 +22,6 @@ interface HomeProps {
   triggers: AgentTrigger[] | null
   health: AgentsHealth | null
   scope: AgentScope
-  triggerCount: number
   triggerFailed: boolean
   onOpen: (id: number) => void
   onNew: () => void
@@ -30,44 +29,50 @@ interface HomeProps {
   onUse: (template: string) => void
 }
 
-// Its instructions' first sentence, markdown dropped.
-export const does = (a: Pick<LocalAgent, 'instructions'>) => {
-  const first = firstLine(a.instructions).split(/\.(?=\s|$)/)[0].trim()
-  return first ? first.replace(/^./, c => c.toLowerCase()) : 'no instructions yet'
-}
+// Past this many agents the rows close up, so the ready-made ones stay in reach.
+const ROOMY = 4
 
-export function Home({ agents, triggers, health, scope, triggerCount, triggerFailed, onOpen, onNew, onTriggers, onUse }: HomeProps) {
-  const sorted = [...agents.filter(a => a.name === 'General'), ...agents.filter(a => a.name !== 'General')]
-  const data = useHomeData(sorted)
+const faceOf = (a: LocalAgent, first: AgentTrigger | undefined): Face =>
+  !first ? (a.proactive ? 'schedule' : 'chat') : first.config.github ? 'github' : first.kind
+
+export function Home({ agents, triggers, health, scope, triggerFailed, onOpen, onNew, onTriggers, onUse }: HomeProps) {
+  const data = useHomeData(agents)
   const bot = pageHandle()
   const startedBy = (id: number) => (triggers ?? []).filter(t => t.agent_id === id || t.config.routes?.some(r => r.agent_id === id))
-  const mine: (HomeRowData & { id: number })[] = sorted.map(a => {
-    const steps = data.stepsOf(a)
-    const setup = setupNeeded(a, data.providersOf(a), health)
-    return { id: a.id, name: a.name, builtIn: a.name === 'General', label: isExtensionBuilder(a) ? EXTENSION_LABEL : undefined, when: startsWhen(a, startedBy(a.id), bot), does: does(a),
-      outcome: outcomeLine(a, steps && nowLine(steps)), working: a.working, last: a.last_turn,
-      flag: flagOf(a, setup, !!steps && waitsOnYou(steps)), usage: data.usage[a.id] ?? null }
+  const mine: (HomeRowData & { id: number; needsYou: boolean })[] = agents.map(a => {
+    const steps = data.stepsOf(a), by = startedBy(a.id), last = a.last_turn
+    const flag = flagOf(a, setupNeeded(a, data.providersOf(a), health), !!steps && waitsOnYou(steps))
+    // General's own line also says what it is for; on its row only what starts it counts.
+    const when = startsWhen({ ...a, name: '' }, by, bot)
+    return { id: a.id, needsYou: !!flag, name: a.name, face: faceOf(a, by[0]), app: by[0] && triggerApp(by[0]),
+      label: isExtensionBuilder(a) ? EXTENSION_LABEL : undefined, line: rowLine(a, flag, when, steps), ...rowState(a, flag),
+      time: stamp(last && (last.ended_at ?? last.started_at)) }
   })
-  const summary = homeSummary(mine.length, mine.filter(r => r.working).length, mine.filter(r => r.flag).length)
-  const ownRows = mine.map(r => <HomeRow key={r.id} row={r} onOpen={() => onOpen(r.id)} />)
+  const rank = (r: { needsYou: boolean; name: string }) => r.needsYou ? 0 : r.name === 'General' ? 1 : 2
+  const rows = [...mine].sort((a, b) => rank(a) - rank(b))
+  const summary = homeSummary(agents.filter(a => a.working).length, mine.filter(r => r.needsYou).length)
   // The strip checks where the listed agents run, so it can't contradict their rows; with none, or
   // several places, where a new one would be made.
   const places = new Map(agents.map(a => { const s = agentScope(a); return [scopeKey(s), s] as const }))
   const readiness = places.size === 1 ? [...places.values()][0] : scope
-  return <Flex direction="column" gap="24px" maxW="1040px" w="100%" mx="auto" px="32px" py="24px">
-    <Flex align="flex-start" gap="10px" wrap="wrap">
-      <Box flex="1" minW="0">
-        <Text as="h1" fontSize="24px" fontWeight={600} letterSpacing="-0.01em">Agents</Text>
-        <Text fontSize="13.5px" color="fg.muted" mt="4px">{summary}</Text>
+  return <Flex direction="column" minH="100%">
+    <Flex direction="column" gap="22px" maxW="1104px" w="100%" mx="auto" px="32px" pt="36px" pb="40px">
+      <Flex align="center" gap="10px" wrap="wrap">
+        <Flex flex="1 1 260px" align="baseline" columnGap="16px" wrap="wrap">
+          <Text as="h1" textStyle="display" fontSize="36px" whiteSpace="nowrap">Your agents</Text>
+          {summary && <Text fontSize="15px" fontWeight={500} color="fg.muted">{summary}</Text>}
+        </Flex>
+        <Button size="lg" variant="ghost" onClick={onTriggers}><Zap size={16} />Triggers
+          {triggerFailed && <Box w="7px" h="7px" borderRadius="full" bg="danger.solid" role="img" aria-label="A trigger last failed" />}</Button>
+        <Button size="lg" onClick={onNew}><Plus size={16} />New agent</Button>
+      </Flex>
+      <GetAgentsRunning scope={readiness} health={health} />
+      <Box as="section" aria-label="Your agents" borderWidth="1px" borderColor="border.default" borderRadius="14px" bg="bg.surface" boxShadow="sm" overflow="hidden">
+        {rows.length ? <Box as="ul" listStyleType="none">{rows.map((r, i) => <Box as="li" key={r.id} borderTopWidth={i ? '1px' : '0'} borderColor="border.subtle">
+          <HomeRow row={r} tall={rows.length <= ROOMY} onOpen={() => onOpen(r.id)} /></Box>)}</Box>
+          : <Text p="20px" fontSize="14px" color="fg.muted">No agents yet.</Text>}
       </Box>
-      <Button variant="outline" onClick={onTriggers}><Zap size={15} />Triggers
-        <Text as="span" fontSize="12px" color="fg.muted">{triggerCount} on</Text>
-        {triggerFailed && <Box w="7px" h="7px" borderRadius="full" bg="danger.solid" role="img" aria-label="A trigger last failed" />}</Button>
-      <Button onClick={onNew}><Plus size={15} />New agent</Button>
     </Flex>
-    <GetAgentsRunning scope={readiness} health={health} />
-    <Box as="section" aria-label="Your agents">{mine.length ? ownRows
-      : <Text py="10px" fontSize="13.5px" color="fg.muted" borderTopWidth="1px" borderColor="border.subtle">No agents yet.</Text>}</Box>
-    <ReadyMade scope={scope} onUse={onUse} />
+    <ReadyMade scope={scope} used={new Set(agents.map(a => a.template).filter(Boolean))} onUse={onUse} />
   </Flex>
 }

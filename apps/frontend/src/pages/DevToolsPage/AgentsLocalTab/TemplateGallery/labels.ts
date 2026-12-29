@@ -15,3 +15,12 @@ export const NEED_LABEL: Record<TemplateNeed, string> = {
 export const TRIGGER_LABEL: Record<TriggerKind, string> = {
   mention: 'Mention', match: 'Message match', router: 'Router', schedule: 'Schedule', webhook: 'Webhook', watch: 'Watch',
 }
+
+/** A ready-made agent's job in two short lines, for its tile on Home; its set-up page has the full blurb. */
+const TILE_LINE: Record<string, string> = {
+  'slack-helper': 'Answers questions about your code in a Slack channel.',
+  'teams-helper': 'Answers questions about your code in Microsoft Teams.',
+  'release-notes': 'Writes release notes every Monday from merged PRs.',
+  'pr-reviewer': 'Reviews each pull request. Posts once you allow it.',
+}
+export const tileLine = (t: { key: string; blurb: string }) => TILE_LINE[t.key] ?? t.blurb

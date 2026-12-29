@@ -1,5 +1,5 @@
-// Agents Home and a new agent's setup: each agent as a sentence row with its last outcome, what
-// needs you (failed, can't run, waiting on an approval), its last 7 days; and "What should it do?"
+// Agents Home and a new agent's setup: your agents as a list, what needs you (failed, can't run,
+// waiting on an approval) first and saying why, over the ready-made agents; and "What should it do?"
 // with a unique untitled name and starter lines (its model, prefilled, is in the inspector).
 //
 // Run: node --test apps/frontend/test/agents_home.test.mjs
@@ -21,10 +21,9 @@ const step = (seq, kind, name = '', payload = {}) => ({ id: seq, turn_id: 9, seq
 test('what needs you: an approval first, then why it can’t run, then a failed last run', () => {
   const failed = { working: 0, last_turn: turn('failed') }
   assert.deepEqual(H.flagOf(failed, null, false), { tone: 'danger', label: 'Failed' })
-  assert.deepEqual(H.flagOf(failed, { kind: 'login', provider: 'OpenAI' }, false), { tone: 'warning', label: 'Can’t run: no OpenAI login' })
+  assert.deepEqual(H.flagOf(failed, { kind: 'login', provider: 'OpenAI' }, false), { tone: 'warning', label: 'Can’t run', why: 'no OpenAI login' })
   assert.deepEqual(H.flagOf({ working: 1, last_turn: turn('running') }, null, true), { tone: 'warning', label: 'Needs approval' })
   assert.deepEqual(H.flagOf({ working: 1, waiting: 1, last_turn: turn('running') }, null, false), { tone: 'warning', label: 'Needs approval' })
-  assert.equal(H.outcomeLine({ working: 1, waiting: 1, last_turn: turn('running') }, 'Now · step 2'), 'Now · needs approval')
   assert.equal(H.flagOf({ working: 1, last_turn: turn('failed') }, null, false), null, 'working again: not failed')
   assert.equal(H.flagOf({ working: 0, last_turn: turn('done') }, null, false), null)
   assert.equal(H.setupShort({ kind: 'choose' }), 'no model chosen')
@@ -33,27 +32,52 @@ test('what needs you: an approval first, then why it can’t run, then a failed 
   assert.equal(H.setupShort({ kind: 'login', provider: 'an AI provider' }), 'no AI provider login')
 })
 
-test('the outcome line: Now · step N · what it does, else how the last run ended, else no runs', () => {
+test('the line under a name: why it needs you, else what it does now, else what starts it', () => {
   const steps = [step(1, 'tool_call', 'read', { args: { path: 'a.ts' } }), step(2, 'tool_result', 'read'),
     step(3, 'tool_call', 'edit', { args: { path: 'src/app.ts' } })]
   assert.equal(H.nowLine(steps), 'Now · step 2 · edit src/app.ts')
   assert.equal(H.nowLine([]), 'Now · starting')
-  assert.equal(H.outcomeLine({ working: 1, last_turn: turn('running') }, 'Now · step 2 · edit x'), 'Now · step 2 · edit x')
-  assert.equal(H.outcomeLine({ working: 0, last_turn: turn('done', { final_text: '## Shipped 3 fixes\nmore' }) }), 'Last: Shipped 3 fixes')
-  assert.equal(H.outcomeLine({ working: 0, last_turn: turn('failed', { error: 'Rate limited' }) }), 'Last: Failed: Rate limited')
-  assert.equal(H.outcomeLine({ working: 0, last_turn: null }), 'No runs yet')
+  const when = 'Every day at 07:00', busy = { working: 1, last_turn: turn('running') }
+  assert.equal(H.rowLine(busy, null, when, steps), 'Now · step 2 · edit src/app.ts')
+  assert.equal(H.rowLine(busy, null, when), 'Now · working', 'its steps are not read yet')
+  assert.equal(H.rowLine({ working: 0, last_turn: turn('done', { final_text: 'Shipped' }) }, null, when), when)
+  const failed = { working: 0, last_turn: turn('failed', { error: 'Rate limited' }) }
+  assert.equal(H.rowLine(failed, H.flagOf(failed, null, false), when), 'Rate limited', 'the chip already says Failed')
+  const silent = { working: 0, last_turn: turn('failed') }
+  assert.equal(H.rowLine(silent, H.flagOf(silent, null, false), when), when, 'no reason given')
+  assert.equal(H.rowLine(failed, H.flagOf(failed, { kind: 'choose' }, false), when), 'No model chosen')
   const asking = [step(1, 'approval', '', { id: 'a', text: 'git push' })]
   assert.equal(H.waitsOnYou(asking), true)
   assert.equal(H.waitsOnYou([...asking, step(2, 'approval_result', '', { id: 'a', decision: 'allow' })]), false)
+  const flag = H.flagOf(busy, null, true)
+  assert.equal(H.rowLine(busy, flag, when, asking), 'git push', 'what it asks for')
+  assert.equal(H.rowLine(busy, flag, when), when, 'asked in another chat: its text is not read')
 })
 
-test('the week: success rate over its runs, a dash with none; the summary counts who needs you', () => {
-  const usage = { totals: { runs: 8, failed: 2 }, daily: [{ date: '2026-12-14', runs: 8, failed: 2 }] }
-  assert.deepEqual(H.week(usage), { days: usage.daily, pct: '75%', tip: 'Last 7 days: 8 runs, 2 failed' })
-  assert.equal(H.week({ totals: { runs: 0, failed: 0 }, daily: [] }).pct, '—')
-  assert.equal(H.week(null), null)
-  assert.equal(H.homeSummary(4, 1, 2), '4 agents · 1 working · 2 need you')
-  assert.equal(H.homeSummary(1, 0, 0), '1 agent · 0 working')
+test('a row’s state: a chip while it works or needs you, else how its last run ended', () => {
+  const of = (agent, flag = null) => H.rowState({ working: 0, last_turn: null, ...agent }, flag)
+  assert.deepEqual(of({}), { state: 'idle' })
+  assert.deepEqual(of({ last_turn: turn('done') }), { state: 'done' })
+  assert.deepEqual(of({ last_turn: turn('cancelled') }), { state: 'stopped' })
+  assert.deepEqual(of({ last_turn: turn('queued') }), { state: 'queued', chip: 'Queued' })
+  assert.deepEqual(of({ working: 1 }), { state: 'working', chip: 'Working' })
+  assert.deepEqual(of({ working: 3 }), { state: 'working', chip: '3 working' })
+  assert.deepEqual(of({ working: 1 }, { tone: 'warning', label: 'Needs approval' }), { state: 'attention', chip: 'Needs approval' })
+  assert.deepEqual(of({ last_turn: turn('failed') }, { tone: 'danger', label: 'Failed' }), { state: 'failed', chip: 'Failed' })
+  assert.equal(H.homeSummary(1, 2), '1 working · 2 need you')
+  assert.equal(H.homeSummary(0, 1), '1 needs you')
+  assert.equal(H.homeSummary(0, 0), '', 'quiet when all is well')
+})
+
+test('the logo beside what starts it is the app its trigger listens in', async () => {
+  const { triggerApp } = await loadTs('../src/pages/DevToolsPage/AgentsLocalTab/triggerPresentation.ts')
+  assert.equal(triggerApp({ kind: 'mention', config: { channel_id: 'C1' } }), 'slack')
+  assert.equal(triggerApp({ kind: 'mention', config: { channel_id: '19:x@thread.tacv2' } }), 'teams')
+  assert.equal(triggerApp({ kind: 'mention', config: { channel_id: '*', app: 'teams' } }), 'teams')
+  assert.equal(triggerApp({ kind: 'mention', config: { channel_id: '*' } }), undefined, 'any app')
+  assert.equal(triggerApp({ kind: 'webhook', config: { github: { event: 'issues', repo: 'a/b' } } }), 'github')
+  assert.equal(triggerApp({ kind: 'webhook', config: {} }), undefined)
+  assert.equal(triggerApp({ kind: 'schedule', config: { days: [] } }), undefined)
 })
 
 test('an untitled agent’s name is unique in the workspace, any case', () => {
@@ -68,7 +92,7 @@ const homeModules = async service => ({
   '../agentScope': await loadTs('../src/pages/DevToolsPage/AgentsLocalTab/agentScope.ts'),
   '../turnPolling': await loadTs('../src/pages/DevToolsPage/AgentsLocalTab/turnPolling.ts'),
   '../homeRows': H,
-  '../runRows': await loadTs('../src/pages/DevToolsPage/AgentsLocalTab/runRows.ts'),
+  '../triggerPresentation': await loadTs('../src/pages/DevToolsPage/AgentsLocalTab/triggerPresentation.ts'),
   '../AgentSetup': await load(`${DIR}AgentSetup.tsx`, { '../../../services/agentsLocalService': { onBox: () => false }, '../../../providers/registry': R }),
   '../AgentRailRow': await load(`${DIR}AgentRailRow.tsx`, { '../../../components/SlackConnect/useSlack': { pageHandle: () => 'varic' },
     './triggerPresentation': await loadTs('../src/pages/DevToolsPage/AgentsLocalTab/triggerPresentation.ts') }),
@@ -81,54 +105,74 @@ const homeModules = async service => ({
 const local = (id, name, more = {}) => ({ id, name, project_id: 2, workspace_id: 1, box_id: null, provider: 'anthropic', model: 'm', instructions: '',
   tools: [], working: 0, last_turn: null, proactive: '', proactive_tz: '', ...more })
 
-test('Home: rows, flags for what needs you, bars from usage, ready-made agents with Use', async () => {
-  const usage = { totals: { runs: 4, failed: 1 }, daily: [{ date: '2026-12-14', runs: 4, failed: 1 }] }
+const template = (key, title, category, missing = []) => ({ key, title, blurb: `${title} blurb.`, category, needs: missing, missing,
+  provider_gap: '', inputs: [], triggers: [], try_prompt: '', setup: '' })
+
+test('Home: what needs you first and why, General next, and what starts each', async () => {
   const steps = { 77: { steps: [step(1, 'approval', '', { id: 'x', text: 'git push' })] } }
-  const service = {
-    usage: async () => usage, getSteps: async id => steps[id], health: async () => ({}),
-    providers: async () => [{ id: 'anthropic', label: 'Anthropic', harness: 'claude' }],
-    templates: async () => [{ key: 'pr-reviewer', title: 'PR reviewer', blurb: 'Reviews PRs.', category: 'github', needs: ['github'], missing: ['github'],
-      provider_gap: '', inputs: [], triggers: [{ kind: 'webhook' }], try_prompt: '', setup: '' }],
-  }
-  const { Home, does } = await load(`${DIR}Home/index.tsx`, await homeModules(service))
-  assert.equal(does({ instructions: '# **Triage** new issues. Then label them.' }), 'triage new issues', 'markdown dropped')
-  assert.equal(does({ instructions: 'Fix config.json when it breaks. Then say so.' }), 'fix config.json when it breaks', 'a file name is not a sentence end')
-  assert.equal(does({ instructions: 'Keep node at v20.11.1 on every box.' }), 'keep node at v20.11.1 on every box')
-  assert.equal(does({ instructions: 'Watch https://status.example.com/api.v2 for outages.\nMore.' }), 'watch https://status.example.com/api.v2 for outages')
+  const service = { getSteps: async id => steps[id], templates: never, providers: async () => [{ id: 'anthropic', label: 'Anthropic', harness: 'claude' }] }
+  const { Home } = await load(`${DIR}Home/index.tsx`, await homeModules(service))
   const used = [], opened = []
-  const agents = [local(1, 'Notes', { last_turn: turn('failed', { error: 'boom' }) }), local(2, 'General', { instructions: 'Answer anything.' }),
+  const agents = [local(1, 'Digest', { last_turn: turn('done') }), local(2, 'General'), local(5, 'Notes', { last_turn: turn('failed', { error: 'boom' }), template: 'release-notes' }),
     local(3, 'Fixer', { working: 1, last_turn: turn('running', { id: 77 }) }), local(4, 'Lost', { provider: 'openai' })]
-  const h = mount(Home, { agents, triggers: [], health: { harnesses: { claude: { installed: true } } }, scope: { workspace_id: 1, box_id: null },
-    triggerCount: 0, triggerFailed: false, onOpen: id => opened.push(id), onNew() {}, onTriggers() {}, onUse: k => used.push(k) })
+  const triggers = [{ id: 1, agent_id: 1, kind: 'schedule', enabled: true, config: { days: [], time: '07:00' } }]
+  const h = mount(Home, { agents, triggers, health: { harnesses: { claude: { installed: true } } }, scope: { workspace_id: 1, box_id: null },
+    triggerFailed: false, onOpen: id => opened.push(id), onNew() {}, onTriggers() {}, onUse: k => used.push(k) })
   await h.settle()
   await h.settle()
   const said = text(h.tree)
-  assert.match(said, /4 agents · 1 working · 3 need you/)
+  assert.match(said, /1 working · 3 need you/)
   assert.doesNotMatch(said, /cloud|on this computer/i, 'where it runs is the workspace’s, never said per group')
   const rows = all(h.tree, 'HomeRow').map(r => r.props.row)
-  assert.deepEqual(rows.map(r => r.name), ['General', 'Notes', 'Fixer', 'Lost'], 'General first')
+  assert.deepEqual(rows.map(r => r.name), ['Notes', 'Fixer', 'Lost', 'General', 'Digest'])
   const by = Object.fromEntries(rows.map(r => [r.name, r]))
-  assert.equal(by.General.builtIn, true)
-  assert.equal(by.General.does, 'answer anything')
-  assert.equal(by.Fixer.does, 'no instructions yet')
-  assert.equal(by.General.when, 'Answers anything · only when you message it')
-  assert.deepEqual(by.Notes.flag, { tone: 'danger', label: 'Failed' })
-  assert.deepEqual(by.Fixer.flag, { tone: 'warning', label: 'Needs approval' })
-  assert.deepEqual(by.Lost.flag, { tone: 'warning', label: 'Can’t run: no OpenAI login' })
-  assert.equal(by.Notes.usage, usage)
+  const seen = ({ face, line, state, chip }) => ({ face, line, state, chip })
+  assert.deepEqual(seen(by.Notes), { face: 'chat', line: 'boom', state: 'failed', chip: 'Failed' })
+  assert.deepEqual(seen(by.Fixer), { face: 'chat', line: 'git push', state: 'attention', chip: 'Needs approval' })
+  assert.deepEqual(seen(by.Lost), { face: 'chat', line: 'No OpenAI login', state: 'attention', chip: 'Can’t run' })
+  assert.deepEqual(seen(by.General), { face: 'chat', line: 'Only when you message it', state: 'idle', chip: undefined })
+  assert.deepEqual(seen(by.Digest), { face: 'schedule', line: 'Every day at 07:00', state: 'done', chip: undefined })
   all(h.tree, 'HomeRow').find(r => r.props.row.name === 'Fixer').props.onOpen()
   assert.deepEqual(opened, [3])
-  all(h.tree, 'ReadyMade')[0].props.onUse('pr-reviewer')
+  const ready = all(h.tree, 'ReadyMade')[0].props
+  assert.deepEqual([...ready.used], ['release-notes'])
+  ready.onUse('pr-reviewer')
   assert.deepEqual(used, ['pr-reviewer'])
   h.unmount()
+})
+
+test('a row is named by its agent and its status, a calm one too', async () => {
+  const { HomeRow } = await load(`${DIR}Home/HomeRow.tsx`, {})
+  const named = more => all(mount(HomeRow, { row: { name: 'Digest', face: 'chat', line: '', time: '5m ago', ...more }, tall: true, onOpen() {} }).tree, 'Button')[0].props['aria-label']
+  assert.equal(named({ state: 'idle' }), 'Digest · No runs yet')
+  assert.equal(named({ state: 'done' }), 'Digest · Done 5m ago')
+  assert.equal(named({ state: 'stopped' }), 'Digest · Stopped · 5m ago')
+  assert.equal(named({ state: 'failed', chip: 'Failed' }), 'Digest · Failed')
+})
+
+test('ready-made tiles: the logo of where each works, what is not set up, and Use again once in use', async () => {
+  const service = { templates: async () => [template('slack-helper', 'Slack helper', 'slack', ['provider', 'slack']), template('release-notes', 'Release notes', 'schedule'),
+    template('new-one', 'New one', 'github')] }
+  const { ReadyMade } = await load(`${DIR}Home/ReadyMade.tsx`, await homeModules(service))
+  const used = []
+  const h = mount(ReadyMade, { scope: { workspace_id: 1, box_id: null }, used: new Set(['release-notes']), onUse: k => used.push(k) })
+  await h.settle()
+  const tiles = all(h.tree, 'Tile').map(t => mount(t.type, t.props).tree)
+  assert.deepEqual(tiles.map(t => all(t, 'VendorMark').map(m => m.props.id)), [['slack'], [], ['github']])
+  assert.match(text(tiles[0]), /in a Slack channel\.Use.*Slack not set up/)
+  assert.match(text(tiles[1]), /Use again.*In use/)
+  assert.match(text(tiles[2]), /New one blurb\./, 'one with no short line says its blurb')
+  assert.doesNotMatch(text(tiles[2]), /In use|not set up/)
+  byText(tiles[1], 'Button', /^Use again$/).props.onClick()
+  assert.deepEqual(used, ['release-notes'])
 })
 
 test('Home with nothing yet says so in one line, and ready-made agents still show', async () => {
   const { Home } = await load(`${DIR}Home/index.tsx`, await homeModules({ templates: never }))
   const h = mount(Home, { agents: [], triggers: [], health: null, scope: { workspace_id: 1, box_id: null },
-    triggerCount: 0, triggerFailed: false, onOpen() {}, onNew() {}, onTriggers() {}, onUse() {} })
-  assert.match(text(h.tree), /0 agents · 0 working/)
+    triggerFailed: false, onOpen() {}, onNew() {}, onTriggers() {}, onUse() {} })
   assert.match(text(h.tree), /No agents yet\./)
+  assert.doesNotMatch(text(h.tree), /working|need/)
   assert.equal(all(h.tree, 'ReadyMade').length, 1)
 })
 

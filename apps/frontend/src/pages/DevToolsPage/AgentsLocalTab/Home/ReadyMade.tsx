@@ -1,17 +1,39 @@
-// Home's "Ready-made agents": the real templates, by category; Use asks where it runs (on the app)
-// and then opens the template's setup sheet.
+// Home's "Ready-made agents": the real templates as tiles led by the logo of where each one works, on
+// a ground of their own so they never read as your agents. Use opens the template's setup sheet.
 import { useEffect, useState } from 'react'
-import { Badge, Box, Button, Flex, Grid, Text } from '@varic/ui'
+import { Box, Button, Flex, Grid, Text, VendorMark } from '@varic/ui'
+import { Check, FileText } from '@varic/ui/icons'
 import { agentsLocalService as service } from '../../../../services/agentsLocalService'
 import type { AgentScope, AgentTemplate } from '../../../../services/agentsLocalTypes'
 import { extractError } from '../../../../utils/apiError'
 import { fresh, peek } from '../agentsCache'
 import { scopeKey } from '../agentScope'
-import { CATEGORIES, NEED_LABEL, TRIGGER_LABEL } from '../TemplateGallery/labels'
+import { NEED_LABEL, tileLine } from '../TemplateGallery/labels'
 
-interface ReadyMadeProps { scope: AgentScope; onUse: (key: string) => void }
+interface ReadyMadeProps {
+  scope: AgentScope
+  /** The templates your agents here were made from. */
+  used: Set<string>
+  onUse: (key: string) => void
+}
 
-export function ReadyMade({ scope, onUse }: ReadyMadeProps) {
+function Tile({ template: t, used, onUse }: { template: AgentTemplate; used: boolean; onUse: () => void }) {
+  // The app it works in says more than the AI login every one of them needs.
+  const lacks = t.missing.find(n => n !== 'provider') ?? t.missing[0]
+  return <Flex as="li" direction="column" p="22px 18px 20px" borderRadius="14px" bg="bg.surface">
+    <Flex h="48px" align="center">{t.category === 'schedule' ? <FileText size={44} strokeWidth={1.6} aria-hidden />
+      : <Box ml="-4px"><VendorMark id={t.category} size={52} tone="brand" /></Box>}</Flex>
+    <Text as="h3" mt="14px" fontSize="17px" fontWeight={600} lineHeight="1.4">{t.title}</Text>
+    <Text flex="1" mt="4px" minH="41px" fontSize="14px" lineHeight="1.45" color="fg.muted">{tileLine(t)}</Text>
+    <Flex mt="16px" align="center" justify="space-between" gap="8px" wrap="wrap">
+      <Button variant="outline" px="14px" aria-label={used ? `Use again: ${t.title}` : `Use ${t.title}`} onClick={onUse}>{used ? 'Use again' : 'Use'}</Button>
+      {lacks ? <Text fontSize="13px" color="fg.muted">{NEED_LABEL[lacks]} not set up</Text>
+        : used && <Flex align="center" gap="5px" fontSize="14px" fontWeight={500}><Box color="success.solid"><Check size={16} aria-hidden /></Box>In use</Flex>}
+    </Flex>
+  </Flex>
+}
+
+export function ReadyMade({ scope, used, onUse }: ReadyMadeProps) {
   const key = `templates:${scopeKey(scope)}`
   const [templates, setTemplates] = useState(() => peek<AgentTemplate[]>(key) ?? null)
   const [error, setError] = useState('')
@@ -21,27 +43,14 @@ export function ReadyMade({ scope, onUse }: ReadyMadeProps) {
       .catch(e => { if (live) setError(extractError(e, 'Could not load the ready-made agents.')) })
     return () => { live = false }
   }, [key])
-  return <Box as="section" aria-label="Ready-made agents" mt="12px">
-    <Text as="h2" fontSize="18px" fontWeight={600} letterSpacing="-0.01em">Ready-made agents</Text>
-    <Text fontSize="13.5px" color="fg.muted" mt="4px">What agents can do for you. Use one and you’ll pick where it runs first.</Text>
-    {error && <Text role="alert" fontSize="13px" color="danger.solid">{error}</Text>}
-    {!templates && !error && <Text fontSize="13px" color="fg.muted">Loading…</Text>}
-    {CATEGORIES.map(c => {
-      const rows = templates?.filter(t => t.category === c.key) ?? []
-      return rows.length > 0 && <Box key={c.key}>
-        <Flex align="baseline" gap="8px" mt="20px" mb="4px"><Text as="h3" fontSize="13.5px" fontWeight={600}>{c.title}</Text>
-          <Text fontSize="12.5px" color="fg.muted">{c.blurb}</Text></Flex>
-        {rows.map(t => <Grid key={t.key} templateColumns={{ base: '1fr auto', md: '200px minmax(0, 1fr) auto auto' }} columnGap="16px" rowGap="4px"
-          alignItems="center" py="10px" borderTopWidth="1px" borderColor="border.subtle">
-          <Text fontSize="14px" fontWeight={600}>{t.title}</Text>
-          <Text fontSize="13px" color="fg.muted" truncate title={t.blurb} gridColumn={{ base: '1 / -1', md: 'auto' }} order={{ base: 3, md: 0 }}>{t.blurb}</Text>
-          <Flex gap="6px" wrap="wrap" order={{ base: 4, md: 0 }} gridColumn={{ base: '1 / -1', md: 'auto' }}>
-            {t.triggers.slice(0, 1).map(x => <Badge key={x.kind}>{TRIGGER_LABEL[x.kind]}</Badge>)}
-            {t.missing.map(n => <Badge key={n} tone="warning">{NEED_LABEL[n]} · not set up</Badge>)}
-          </Flex>
-          <Button size="sm" variant="outline" aria-label={`Use ${t.title}`} onClick={() => onUse(t.key)}>Use</Button>
-        </Grid>)}
-      </Box>
-    })}
+  return <Box as="section" aria-label="Ready-made agents" flex="1" bg="accent.subtle">
+    <Box maxW="1104px" mx="auto" px="32px" pt="28px" pb="36px">
+      <Text as="h2" textStyle="h1" mb="16px">Ready-made agents</Text>
+      {error && <Text role="alert" fontSize="14px" color="danger.solid">{error}</Text>}
+      {!templates && !error && <Text fontSize="14px" color="fg.muted">Loading…</Text>}
+      <Grid as="ul" listStyleType="none" templateColumns="repeat(auto-fit, minmax(min(220px, 100%), 1fr))" gap="14px">
+        {templates?.map(t => <Tile key={t.key} template={t} used={used.has(t.key)} onUse={() => onUse(t.key)} />)}
+      </Grid>
+    </Box>
   </Box>
 }

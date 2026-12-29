@@ -1,66 +1,78 @@
-// One agent on Home, as a sentence: its name, what starts it and what it does, how its last run
-// went (or what it is doing now), its last 7 days, and whether it needs you.
+// One of your agents on Home: a round face for what starts it, its name, the line that matters now,
+// and its status. The face and a chip take the status's colour when it works or needs you.
 import { useId } from 'react'
-import { Badge, Box, Button, Flex, Text } from '@varic/ui'
-import { ChevronRight } from '@varic/ui/icons'
-import type { AgentTurn, AgentUsageReport } from '../../../../services/agentsLocalTypes'
-import type { HomeFlag } from '../homeRows'
-import { week } from '../homeRows'
-import { DayBars } from '../Activity/HealthStrip'
-import { StatusDot } from '../AgentRailRow'
-import { NEEDS_APPROVAL } from '../runRows'
-import { stamp } from '../triggerPresentation'
+import { Badge, Box, Button, Flex, Text, VendorMark } from '@varic/ui'
+import { AtSign, Check, ChevronRight, Clock, Eye, GitPullRequest, MessageSquare, Zap } from '@varic/ui/icons'
+import type { TriggerKind } from '../../../../services/agentsTriggerTypes'
+import type { HomeState } from '../homeRows'
+
+export type Face = TriggerKind | 'github' | 'chat'
 
 export interface HomeRowData {
   name: string
-  builtIn?: boolean
+  /** What starts it, as its glyph; `app`: the logo beside its line. */
+  face: Face
+  app?: 'slack' | 'teams' | 'github'
   /** What it is for, when Varic made it for one job. */
   label?: string
-  /** "what starts it · what it does"; absent for a team row read through the shell. */
-  when?: string
-  does?: string
-  outcome: string
-  working: number
-  last: Pick<AgentTurn, 'status' | 'started_at' | 'ended_at'> | null
-  flag: HomeFlag | null
-  /** Undefined: not read for this row (a team row on the app). */
-  usage?: AgentUsageReport | null
+  line: string
+  state: HomeState
+  /** Said in a chip: it works, waits or needs you. */
+  chip?: string
+  /** When its last run ended. */
+  time: string
 }
 
-const STATUS = { running: 'Working', queued: 'Queued', failed: 'Failed', done: 'Done', cancelled: 'Stopped' } as const
+const GLYPH: Record<Face, typeof Clock> = {
+  schedule: Clock, mention: AtSign, router: AtSign, match: MessageSquare, watch: Eye, webhook: Zap, github: GitPullRequest, chat: MessageSquare,
+}
+const CALM = { bg: 'accent.subtle', color: 'accent.solid' }
+const FACE: Partial<Record<HomeState, typeof CALM>> = {
+  attention: { bg: 'warning.solid', color: 'bg.canvas' }, failed: { bg: 'danger.solid', color: 'bg.canvas' }, working: { bg: 'button.solid', color: 'button.fg' },
+}
+const CHIP: Partial<Record<HomeState, { dot: string; borderColor: string; bg?: string }>> = {
+  attention: { dot: 'warning.solid', borderColor: 'warning.solid/40', bg: 'warning.subtle' },
+  failed: { dot: 'danger.solid', borderColor: 'danger.solid/30', bg: 'danger.subtle' },
+  working: { dot: 'accent.solid', borderColor: 'accent.solid/30' },
+}
 
-export function HomeRow({ row, onOpen }: { row: HomeRowData; onOpen: () => void }) {
-  const status = row.working ? 'running' : row.last?.status
-  const stats = week(row.usage)
-  const time = row.last ? stamp(row.last.ended_at ?? row.last.started_at) : 'Never run'
-  const tone = row.working ? 'accent.solid' : row.flag ? `${row.flag.tone}.solid` : 'fg.muted'
-  const waiting = row.flag?.label === NEEDS_APPROVAL
-  const said = waiting ? NEEDS_APPROVAL : row.working > 1 ? `${row.working} working` : status ? STATUS[status] : 'Idle'
+/** Its status in words: the chip's, else how its last run ended. */
+const statusOf = (row: HomeRowData) =>
+  row.chip ?? (row.state === 'done' ? `Done ${row.time}` : row.state === 'stopped' ? `Stopped · ${row.time}` : 'No runs yet')
+
+function Status({ row }: { row: HomeRowData }) {
+  if (row.chip) {
+    const { dot, ...skin } = CHIP[row.state] ?? { dot: 'fg.muted', borderColor: 'border.default' }
+    return <Flex align="center" gap="6px" h="26px" px="11px" borderWidth="1px" borderRadius="full" fontSize="13px" fontWeight={600} {...skin}>
+      <Box aria-hidden w="8px" h="8px" borderRadius={row.state === 'failed' ? '2px' : 'full'} bg={dot} />{row.chip}</Flex>
+  }
+  if (row.state === 'done') return <Flex align="center" gap="6px" fontSize="14px" fontWeight={500}>
+    <Box color="success.solid"><Check size={16} role="img" aria-label="Done" /></Box>{row.time}</Flex>
+  return <Text fontSize="14px" color="fg.muted">{statusOf(row)}</Text>
+}
+
+export function HomeRow({ row, tall, onOpen }: { row: HomeRowData; tall: boolean; onOpen: () => void }) {
+  const Glyph = GLYPH[row.face]
+  const plain = !row.chip
   const about = useId()
-  // Named short (its name, state and flag); the rest is its description.
-  return <Button variant="ghost" onClick={onOpen} aria-label={[`${row.name}${row.builtIn ? ' Built in' : ''}`, said, !waiting && row.flag?.label].filter(Boolean).join(' · ')} aria-describedby={about} h="auto" w="100%" display="grid" gridTemplateColumns="8px minmax(0, 1fr) 110px 96px 16px"
-    columnGap="16px" alignItems="center" px="12px" py="12px" borderWidth="0" borderTopWidth="1px" borderColor="border.subtle" borderRadius="0"
-    textAlign="left" fontWeight="normal" whiteSpace="normal" boxShadow={row.flag ? `inset 2px 0 0 var(--chakra-colors-${row.flag.tone}-solid)` : undefined}>
-    <StatusDot status={status} waiting={waiting} />
-    <Box minW="0" id={about}>
-      <Flex align="center" gap="8px" minW="0">
-        <Text fontSize="14px" fontWeight={600} truncate>{row.name}</Text>
-        {row.builtIn && <Text as="span" fontSize="11px" fontWeight={500} color="fg.muted">Built in</Text>}
-        {row.label && <Badge size="sm">{row.label}</Badge>}
-        {row.flag && !waiting && <Badge tone={row.flag.tone} size="sm">{row.flag.label}</Badge>}
-      </Flex>
-      {row.when && <Text fontSize="15px" lineHeight="1.4" mt="3px" truncate><Text as="span" fontWeight={600}>{row.when}</Text>
-        {row.does && <Text as="span" color={row.does === 'no instructions yet' ? 'fg.muted' : undefined}> · {row.does}</Text>}</Text>}
-      <Text fontSize="12.5px" mt="2px" truncate color={tone}>{row.outcome}</Text>
-    </Box>
-    <Flex align="center" gap="8px" justify="flex-end" title={stats?.tip}>
-      {stats && <><DayBars days={stats.days} h={20} w={5} /><Text fontSize="12.5px" fontWeight={600} fontVariantNumeric="tabular-nums">{stats.pct}</Text></>}
+  // Named short (its name and status); the line under it is its description.
+  return <Button variant="ghost" onClick={onOpen} aria-label={`${row.name} · ${statusOf(row)}`} aria-describedby={about}
+    w="100%" h="auto" minH={tall ? '80px' : '58px'} gap="16px" justifyContent="flex-start" pl="16px" pr="20px" py="8px"
+    borderWidth="0" borderRadius="0" textAlign="left" fontWeight="normal" whiteSpace="normal" _focusVisible={{ outlineOffset: '-2px' }}>
+    <Flex aria-hidden align="center" justify="center" w="44px" h="44px" flexShrink={0} borderRadius="full" {...(FACE[row.state] ?? CALM)}><Glyph size={20} /></Flex>
+    <Flex flex="1" minW="0" align="center" wrap="wrap" columnGap="16px" rowGap="6px">
+      <Box flex="1 1 180px" minW="0">
+        <Flex align="center" gap="8px" minW="0">
+          <Text fontSize="17px" fontWeight={600} lineHeight="1.4" truncate>{row.name}</Text>
+          {row.label && <Badge size="sm">{row.label}</Badge>}
+        </Flex>
+        <Flex id={about} align="center" gap="6px" minW="0">
+          {plain && row.app && <VendorMark id={row.app} size={16} tone="brand" />}
+          <Text fontSize="14px" color={plain ? 'fg.muted' : undefined} truncate>{row.line}</Text>
+        </Flex>
+      </Box>
+      <Box flexShrink={0} whiteSpace="nowrap"><Status row={row} /></Box>
     </Flex>
-    <Box textAlign="right" minW="0">
-      <Text fontSize="12.5px" fontWeight={600} color={status === 'failed' ? 'danger.solid' : status === 'running' ? 'accent.solid' : 'fg.muted'}>
-        {said}</Text>
-      <Text fontSize="12px" color="fg.subtle" truncate>{time}</Text>
-    </Box>
-    <Box color="fg.subtle"><ChevronRight size={14} /></Box>
+    <Box color="fg.muted" flexShrink={0}><ChevronRight size={18} aria-hidden /></Box>
   </Button>
 }

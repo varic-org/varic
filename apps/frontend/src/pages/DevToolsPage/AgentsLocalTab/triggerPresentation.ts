@@ -127,6 +127,15 @@ export function placeLabel(c: Place): string {
   return `${isTeamsChannel(c.channel_id) ? 'Teams' : 'Slack'} · ${channelText(c)}`
 }
 
+/** The app a trigger listens in, for its logo; undefined for a schedule, a plain webhook or any app. */
+export function triggerApp({ kind, config: c }: Pick<AgentTrigger, 'kind' | 'config'>): 'slack' | 'teams' | 'github' | undefined {
+  if (kind === 'schedule') return undefined
+  if (kind === 'webhook') return c.github ? 'github' : undefined
+  if (isTeamsChannel(c.channel_id)) return 'teams'
+  if (c.channel_id === '*') return c.app === 'teams' || c.app === 'slack' ? c.app : undefined
+  return c.channel_id ? 'slack' : undefined
+}
+
 /** The name people @ where the trigger listens: the Teams bot's in Teams, else Slack's. */
 export const handleFor = (c: Pick<TriggerConfig, 'channel_id' | 'app'>, bot: string, teamsBot = bot) =>
   isTeamsChannel(c.channel_id) || (c.channel_id === '*' && c.app === 'teams') ? teamsBot : bot

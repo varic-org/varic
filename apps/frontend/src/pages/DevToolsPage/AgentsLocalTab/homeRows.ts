@@ -1,11 +1,12 @@
-// The Agents Home, from today's data alone: each agent's last outcome (its `last_turn`), whether it
-// needs the person (failed, can't run, waiting on an approval), its last 7 days, and the summary.
-import type { AgentStep, AgentUsageReport, LocalAgent } from '../../../services/agentsLocalTypes'
+// The Agents Home, from today's data alone: each agent's status and the line under its name, whether
+// it needs the person (failed, can't run, waiting on an approval), and the summary.
+import type { AgentStep, AgentTurn, LocalAgent } from '../../../services/agentsLocalTypes'
 import type { Setup } from './AgentSetup'
 import { NEEDS_APPROVAL, outcome } from './runRows'
 import { pendingApprovals, stepLabel } from './turnPresentation'
 
-export interface HomeFlag { tone: 'warning' | 'danger'; label: string }
+/** `why`: the reason it can't run. */
+export interface HomeFlag { tone: 'warning' | 'danger'; label: string; why?: string }
 
 const ENGINE = { claude: 'claude CLI', codex: 'codex CLI', pi: 'Pi engine' }
 
@@ -16,10 +17,12 @@ export function setupShort(s: Setup): string {
   return s.server ? 'your server isn’t connected' : `no ${s.provider.replace(/^an? /, '')} login`
 }
 
+const CANT_RUN = 'Can’t run'
+
 /** What it needs from the person, most urgent first; null when nothing. */
 export function flagOf(agent: Pick<LocalAgent, 'working' | 'waiting' | 'last_turn'>, setup: Setup | null, approval: boolean): HomeFlag | null {
   if (approval || agent.waiting) return { tone: 'warning', label: NEEDS_APPROVAL }
-  if (setup) return { tone: 'warning', label: `Can’t run: ${setupShort(setup)}` }
+  if (setup) return { tone: 'warning', label: CANT_RUN, why: setupShort(setup) }
   if (!agent.working && agent.last_turn?.status === 'failed') return { tone: 'danger', label: 'Failed' }
   return null
 }
@@ -33,24 +36,30 @@ export function nowLine(steps: AgentStep[]): string {
 
 export const waitsOnYou = (steps: AgentStep[]) => pendingApprovals(steps).length > 0
 
-/** The line under the sentence: what it is doing now, else how its last run ended. */
-export function outcomeLine(agent: Pick<LocalAgent, 'working' | 'waiting' | 'last_turn'>, now?: string): string {
-  if (agent.waiting) return `Now · ${NEEDS_APPROVAL.toLowerCase()}`
-  if (agent.working) return now ?? 'Now · working'
-  const last = agent.last_turn
-  return last ? `Last: ${outcome(last)}` : 'No runs yet'
+const upper = (s: string) => s.replace(/^./, c => c.toUpperCase())
+
+/** The line under its name: why it needs you, what it is doing now, else what starts it. */
+export function rowLine(agent: Pick<LocalAgent, 'working' | 'last_turn'>, flag: HomeFlag | null, when: string, steps?: AgentStep[]): string {
+  if (flag?.label === NEEDS_APPROVAL) return (steps && pendingApprovals(steps)[0]?.text) || when
+  if (flag?.why) return upper(flag.why)
+  if (flag && agent.last_turn) return outcome(agent.last_turn).replace(/^Failed(: )?/, '') || when
+  return agent.working ? (steps ? nowLine(steps) : 'Now · working') : when
 }
 
-/** The 7 daily bars and the success rate; null usage (not read) draws nothing. */
-export function week(usage: AgentUsageReport | null | undefined): { days: AgentUsageReport['daily']; pct: string; tip: string } | null {
-  if (!usage) return null
-  const { runs, failed } = usage.totals
-  return { days: usage.daily, pct: runs ? `${Math.round((runs - failed) / runs * 100)}%` : '—',
-    tip: `Last 7 days: ${runs} ${runs === 1 ? 'run' : 'runs'}, ${failed} failed` }
+export type HomeState = 'attention' | 'failed' | 'working' | 'queued' | 'done' | 'stopped' | 'idle'
+
+/** What its row shows on the right: a chip while something is going on or wrong, else how its last run ended. */
+export function rowState(agent: Pick<LocalAgent, 'working'> & { last_turn: Pick<AgentTurn, 'status'> | null }, flag: HomeFlag | null): { state: HomeState; chip?: string } {
+  if (flag) return { state: flag.tone === 'danger' ? 'failed' : 'attention', chip: flag.label }
+  if (agent.working) return { state: 'working', chip: agent.working > 1 ? `${agent.working} working` : 'Working' }
+  const status = agent.last_turn?.status
+  if (status === 'queued') return { state: 'queued', chip: 'Queued' }
+  return { state: status === 'cancelled' ? 'stopped' : status ? 'done' : 'idle' }
 }
 
-export function homeSummary(agents: number, working: number, needYou: number): string {
-  return `${agents} ${agents === 1 ? 'agent' : 'agents'} · ${working} working${needYou ? ` · ${needYou} need${needYou === 1 ? 's' : ''} you` : ''}`
+/** "1 working · 2 need you"; nothing when neither. */
+export function homeSummary(working: number, needYou: number): string {
+  return [working && `${working} working`, needYou && `${needYou} need${needYou === 1 ? 's' : ''} you`].filter(Boolean).join(' · ')
 }
 
 /** "Untitled agent", else the first "Untitled agent N" no agent has (names are unique, any case; R565). */
