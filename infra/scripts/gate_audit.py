@@ -33,12 +33,12 @@ Strictness (the teeth):
 Zero dependencies (stdlib only). Run from anywhere:  python infra/scripts/gate_audit.py
 """
 
-import fnmatch
 import glob
-import json
 import os
 import re
 import sys
+
+from gate_audit_suites import e2e_smoke_covers, npm_test_covers
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 REQ_DIR = os.path.join(ROOT, 'docs', 'requirements')
@@ -130,7 +130,9 @@ def preflight_runs(relpath):
                 return True, ''
     if relpath in src or os.path.basename(relpath) in src:
         return True, ''
-    if _npm_test_covers(src, relpath):
+    if npm_test_covers(src, relpath):
+        return True, ''
+    if e2e_smoke_covers(src, relpath):
         return True, ''
     # preflight.sh is no longer the ONLY gate. infra/scripts/test_gate.py DISCOVERS every
     # hermetic suite, so a test can be genuinely gated without anyone having added a line
@@ -191,50 +193,6 @@ def _discovery_runs(relpath):
             if line and f'.{module}.' in f'.{line}.' and tail[-1] == module:
                 return False
     return True
-
-
-def _npm_test_covers(preflight_src, relpath):
-    """Does preflight run this file via an `npm test` it invokes in some workspace directory?
-
-    Preflight does not name desktop test files; it runs the SUITE:
-
-        run "desktop suite …" bash -c "cd '$ROOT/apps/desktop' && npm test"
-
-    and `apps/desktop/package.json` declares `"test": "node --test test/*.test.js"`. So
-    `ota.test.js` is genuinely executed by the gate while appearing nowhere in preflight.sh.
-    Reporting that as "preflight never runs it" is not a conservative default — it made a real
-    gate read as absent, and `--strict` then punished the human who blessed the shard.
-
-    Deliberately narrow: resolve `cd <dir> && npm test` to that directory's `scripts.test`, and
-    match the file against the GLOBS that script actually names. A suite that stops covering the
-    file (someone narrows the glob) stops satisfying this, which is the property that matters.
-    """
-    for raw_dir in re.findall(
-        r"cd\s+'?([^'\"\s&]+)'?\s*&&\s*npm\s+(?:run\s+)?test\b", preflight_src
-    ):
-        pkg_dir = raw_dir.replace('$ROOT', ROOT).replace('${ROOT}', ROOT)
-        if not os.path.isabs(pkg_dir):
-            pkg_dir = os.path.join(ROOT, pkg_dir)
-        pkg = os.path.join(pkg_dir, 'package.json')
-        if not os.path.exists(pkg):
-            continue
-        try:
-            with open(pkg) as f:
-                script = (json.load(f).get('scripts') or {}).get('test') or ''
-        except (OSError, ValueError):
-            continue
-        try:
-            rel_to_pkg = os.path.relpath(os.path.join(ROOT, relpath), pkg_dir)
-        except ValueError:
-            continue
-        if rel_to_pkg.startswith(os.pardir):
-            continue  # the file is not under this package at all
-        for token in script.split():
-            if ('*' in token or '?' in token) and fnmatch.fnmatch(rel_to_pkg, token):
-                return True
-            if token == rel_to_pkg:
-                return True
-    return False
 
 
 def _method_body(src, defn):

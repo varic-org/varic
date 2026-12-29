@@ -74,13 +74,13 @@ class NpmTestResolution(unittest.TestCase):
             self.preflight = fh.read()
 
     def test_a_file_the_suite_glob_matches_is_covered(self):
-        self.assertTrue(gate._npm_test_covers(self.preflight, 'apps/desktop/test/ota.test.js'))
+        self.assertTrue(gate.npm_test_covers(self.preflight, 'apps/desktop/test/ota.test.js'))
 
     def test_a_source_file_in_the_same_package_is_not_covered(self):
-        self.assertFalse(gate._npm_test_covers(self.preflight, 'apps/desktop/lib/ota.js'))
+        self.assertFalse(gate.npm_test_covers(self.preflight, 'apps/desktop/lib/ota.js'))
 
     def test_a_file_in_another_package_is_not_covered(self):
-        self.assertFalse(gate._npm_test_covers(self.preflight, 'apps/frontend/src/App.tsx'))
+        self.assertFalse(gate.npm_test_covers(self.preflight, 'apps/frontend/src/App.tsx'))
 
     def test_a_narrowed_glob_stops_covering_the_file(self):
         """The property that makes this honest rather than a rubber stamp: if someone narrows
@@ -95,7 +95,7 @@ class NpmTestResolution(unittest.TestCase):
             with open(pkg, 'w') as fh:
                 json.dump(narrowed, fh, indent=2)
             self.assertFalse(
-                gate._npm_test_covers(fake_preflight, 'apps/desktop/test/ota.test.js'),
+                gate.npm_test_covers(fake_preflight, 'apps/desktop/test/ota.test.js'),
                 'a glob that no longer includes the file must not read as gated',
             )
         finally:
@@ -103,7 +103,27 @@ class NpmTestResolution(unittest.TestCase):
                 fh.write(original)
 
     def test_no_preflight_reference_means_not_covered(self):
-        self.assertFalse(gate._npm_test_covers('echo nothing\n', 'apps/desktop/test/ota.test.js'))
+        self.assertFalse(gate.npm_test_covers('echo nothing\n', 'apps/desktop/test/ota.test.js'))
+
+
+class E2ESmokeResolution(unittest.TestCase):
+    """A Playwright spec is gated by preflight's `--grep @smoke` run, when every test in it is
+    tagged for that run."""
+
+    RUN_NOW = 'e2e/specs/agents-run-now.spec.ts'
+
+    def test_a_spec_whose_every_test_is_smoke_is_gated(self):
+        ok, reason = gate.check_test(self.RUN_NOW)
+        self.assertTrue(ok, reason)
+
+    def test_a_spec_with_a_test_outside_the_smoke_run_is_not(self):
+        ok, _ = gate.check_test('e2e/specs/agents-manage.spec.ts')
+        self.assertFalse(ok)
+
+    def test_a_smoke_run_named_only_in_a_comment_does_not_count(self):
+        line = 'npx playwright test -c "$ROOT/e2e/playwright.config.ts" --grep @smoke\n'
+        self.assertTrue(gate.e2e_smoke_covers(line, self.RUN_NOW))
+        self.assertFalse(gate.e2e_smoke_covers('# ' + line, self.RUN_NOW))
 
 
 class PlaywrightExpectAsserts(unittest.TestCase):

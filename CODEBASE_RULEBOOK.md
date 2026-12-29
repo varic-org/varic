@@ -35,8 +35,8 @@ _Sections marked `<!-- human-edited -->` are preserved on refresh. There are non
 ## File size & structure
 
 - **File-size ceiling: 500 lines** (`infra/scripts/check_file_size.py:47`, `CEILING = 500`). Run in `.husky/pre-commit` and the `python` CI job. Covers `.py`/`.ts`/`.tsx`/`.js`/`.jsx`, tests included; exclusions mirror ruff's (`EXCLUDE_DIRS`/`EXCLUDE_PARTS`/`EXCLUDE_NAMES`, lines 53-72).
-- **It is now effectively a HARD WALL, not a ratchet.** `infra/scripts/file_size_baseline.txt` holds **two** entries — `services/llm_core/harnesses/claude/agent_sdk.py` (731), `infra/scripts/gate_audit.py` (504). Everything else in the repo is under 500.
-  - **Zero baseline entries under `apps/`, `packages/` or `services/backend/`.** So the whole TypeScript side and the entire Django app are a hard wall: a new file over 500 lines fails, full stop. Only those three named files get the shrink-only ratchet.
+- **It is now effectively a HARD WALL, not a ratchet.** `infra/scripts/file_size_baseline.txt` holds **one** entry — `services/llm_core/harnesses/claude/agent_sdk.py` (731). Everything else in the repo is under 500.
+  - **Zero baseline entries under `apps/`, `packages/` or `services/backend/`.** So the whole TypeScript side and the entire Django app are a hard wall: a new file over 500 lines fails, full stop. Only the baselined file gets the shrink-only ratchet.
   - A baselined file that **grows** fails; one that drops under 500 or is deleted leaves a **stale entry**, which also fails (`--update` to bank it). Nothing may be added by hand.
   - **There is no `apps/frontend` special case in the script.** The hard wall is *emergent* — the baseline simply has no entries there. `--update` rewrites the baseline from disk, so a careless `--update` on a red tree would silently grandfather a new offender anywhere, frontend included. Run it only to bank a shrink, and read the diff.
   - `check_file_size.py --top 20` lists what to split next; the baseline is ordered largest-first, so its top IS the backlog.
