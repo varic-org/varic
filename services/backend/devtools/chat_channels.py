@@ -46,6 +46,7 @@ class ChatChannel:
     reply: Callable  # (AgentTurn) -> None: a finished turn's answer, in its thread
     waiting: Callable  # (AgentTurn, card) -> None: the run waits on an approval
     notes: Callable  # (AgentTurn, *, quiet, fresh) -> Notes
+    joined: Callable  # (Connection) -> {id: name}: the channels it can post in
     files_in: Callable  # (AgentTurn) -> [{name, data} | {name, error}]
     capabilities: frozenset
     tool: Callable | None = None  # (AgentTurn, name, args) -> str | dict, names with tool_prefix

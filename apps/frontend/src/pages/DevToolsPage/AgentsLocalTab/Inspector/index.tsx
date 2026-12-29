@@ -19,6 +19,7 @@ import { sourcesHref } from '../sourceAccess'
 import { agentScope } from '../agentScope'
 import { CanTouch } from './CanTouch'
 import { ModelSection } from './ModelSection'
+import { PostsTo } from './PostsTo'
 import { RunsOn } from './RunsOn'
 import { isExtensionBuilder } from '../extensionBuilder'
 import { StartsWhen } from './StartsWhen'
@@ -26,7 +27,7 @@ import { LABEL, ROW, SMALL, Section } from './parts'
 import { canLine, plainText, sourcesLine, startsLine } from './summary'
 
 const NAMES: Partial<Record<keyof AgentInput, string>> = { network: 'Internet access', sandbox: 'Run in a sandbox', worktree: 'Own worktree per chat',
-  tools: 'what it can touch', approvals: 'Before risky steps', rules: 'the command rules', repos: 'its repos', workdir: 'its folder', sources: 'its sources',
+  tools: 'what it can touch', approvals: 'Before risky steps', rules: 'the command rules', repos: 'its repos', workdir: 'its folder', sources: 'its sources', posts_to: 'where it posts',
   model: 'its model', provider: 'its model', box_id: 'its worker', proactive: 'the Scheduled check' }
 /** The setting a save changed, for its error. */
 export const settingName = (patch: Partial<AgentInput>) =>
@@ -121,6 +122,7 @@ export function Inspector({ agent: saved, triggers, agents, failed, onTriggersCh
       <Box mx="-16px"><AgentSources scope={agentScope(agent)} agentId={agent.id} value={agent.sources} disabled={false} onChange={sources => void save({ sources })} /></Box>
       <Button alignSelf="flex-start" variant="link" size="sm" fontSize="12.5px" ml="8px" onClick={() => navigate(sourcesHref())}>Manage sources ›</Button>
     </Section>
+    <PostsTo agent={agent} onSave={posts_to => save({ posts_to })} />
     <ModelSection prefill={isNew || moved} onPrefill={p => { prefilled(saved.id, p); void save(p, false) }} agent={agent} providers={providers} health={health} setup={setup} checked={checked} onCheck={onCheck} onSave={save} />
     <RunsOn agent={agent} onSave={save} />
     <Section title="Memory">

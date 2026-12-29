@@ -7,7 +7,7 @@ from pathlib import Path
 
 from credentials_core.secret_shapes import SHAPE
 
-from . import remote, server_looks, shell
+from . import posts, remote, server_looks, shell
 from .looks import GIT_LOOKS, HARMLESS, LOOKS, looks, writes
 
 ACTIONS = ('allow', 'ask', 'block')
@@ -45,6 +45,10 @@ DEFAULTS = [
     {'pattern': 'github: [!G]*', 'action': 'ask', 'why': 'changes something on GitHub'},
     {'pattern': 'schedule: repeat *', 'action': 'ask', 'why': 'runs the agent again and again'},
     *({'pattern': f'{app}: watch *', 'action': 'ask', 'why': WATCH} for app in ('slack', 'teams')),
+    *(
+        {'pattern': f'{app}: post *', 'action': 'ask', 'why': posts.WHY}
+        for app in ('slack', 'teams')
+    ),
 ]
 LONGEST = 100_000
 MOST = 1000
@@ -121,6 +125,9 @@ def _subjects(tool, args):
             queries = [queries] if isinstance(queries, str) else queries
             text = f'web: search {" | ".join(str(q) for q in queries)}'
         return 'web', text, [text]
+    if varic in posts.TOOLS:
+        text, matched = posts.shown(varic, args)
+        return kind, text, [matched]
     if varic in ('slack_watch', 'teams_watch'):
         where = args.get('channel') or 'this channel'
         text = f'{varic.split("_")[0]}: watch {where}: {args.get("job") or ""}'
@@ -374,12 +381,14 @@ def asks(rules_, tool, args):
 
 
 def allows(kinds):
-    """The rules one "always" saves for a card's `kinds`: every edit, looking on a server, or
-    each kind of command with whatever follows it."""
+    """The rules one "always" saves for a card's `kinds`: every edit, looking on a server, posts
+    in a channel, or each kind of command with whatever follows it."""
     out = []
     for k in kinds:
         if k == 'edit':
             out.append({'pattern': 'edit', 'action': 'allow'})
+        elif to := posts.of_kind(k):
+            out.append({'pattern': _literal(posts.subject(*to)), 'action': 'allow'})
         elif isinstance(k, str) and k.startswith(remote.SERVER):
             out.append({'pattern': _literal(k), 'action': 'allow'})
         elif isinstance(k, str) and k.strip():

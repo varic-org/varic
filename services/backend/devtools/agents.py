@@ -17,6 +17,7 @@ from . import (
     agents_inbox_keys,
     agents_login,
     agents_place,
+    agents_posts,
     agents_sources,
     execution,
     host_work,
@@ -50,7 +51,8 @@ TOOLS = frozenset(
 EFFORTS = ('', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
 LIMITS = {'name': 200, 'instructions': None, 'model': 200, 'provider': 60}
 EDITABLE = ('name', 'instructions', 'model', 'provider', 'effort', 'tools', 'network', 'sandbox',
-            'worktree', 'rules', 'proactive', 'proactive_tz', 'approvals', 'repos', 'sources')  # fmt: skip
+            'worktree', 'rules', 'proactive', 'proactive_tz', 'approvals', 'repos', 'sources',
+            'posts_to')  # fmt: skip
 IGNORED = ('project_id', 'workspace_id', 'box_id', 'workdir')
 TURN_SETTINGS = ('model', 'effort', 'tools', 'worktree')
 APPROVALS = ('ask', 'auto', 'all')
@@ -195,9 +197,11 @@ def create(user, workspace, data, *, project=None, **extra) -> Agent:
     if project is None:
         fields['worktree'] = False
     asked = {'sources': fields.pop('sources')} if 'sources' in fields else {}
+    posts = fields.pop('posts_to', [])
     agent = Agent(workspace=workspace, project=project, box=box, created_by=user, **fields, **extra)
     if asked:  # checked against the default it starts with, never against itself
         agent.sources = agents_sources.validate(agent, asked['sources'], user)
+    agent.posts_to = agents_posts.validate(agent, posts)
     _saved(agent, None)
     agents_browser.enqueue(agent)
     return agent
@@ -216,6 +220,8 @@ def update(agent: Agent, data, by=None) -> Agent:
         moved = agent.project_id is None and getattr(fields['box'], 'pk', None) != agent.box_id
     if fields.get('sources', agent.sources) != agent.sources:
         fields['sources'] = agents_sources.validate(agent, fields['sources'], by)
+    if 'posts_to' in fields:
+        fields['posts_to'] = agents_posts.validate(agent, fields['posts_to'])
     for key, value in fields.items():
         setattr(agent, key, value)
     if {'proactive', 'proactive_tz'} & fields.keys():
@@ -451,20 +457,6 @@ def answer(user, aid: str, decision: str, always: bool) -> None:
                           payload={'id': aid, 'decision': decision, 'always': bool(always)})  # fmt: skip
     if e.duplicate or e.status == AgentEvent.Status.FAILED:
         raise Conflict(agents_inbox.ANSWERED)
-
-
-def _save_always(step, decision) -> None:
-    new = agent_rules.from_card(step.payload, decision)
-    if not new:
-        return
-    agent = Agent.objects.select_for_update().get(pk=step.turn.agent_id)
-    rules = [*new, *(agent.rules or [])]
-    try:
-        agent_rules.validate(rules)
-    except ValueError:
-        return
-    agent.rules = rules
-    agent.save(update_fields=['rules', 'updated_at'])
 
 
 def _chat(agent, session):

@@ -34,6 +34,8 @@ export interface AgentInput {
   /** The connected sources it may ask: `ids` null = every one, those connected later too;
    *  `change` = the ones on Read and write (connection ids). */
   sources: AgentSources
+  /** The Slack and Teams channels it posts in without asking; anywhere else asks. */
+  posts_to?: PostChannel[]
   /** May its sandbox reach the internet. On when an agent is created. */
   network?: boolean
   /** Run in the sandbox (on) or on this computer with its tools (off). Local agents only. */
@@ -49,6 +51,8 @@ export interface AgentInput {
   /** When a rule would ask: the person, the decision model ('auto'), or nobody ('all'). */
   approvals?: Approvals
 }
+
+export interface PostChannel { app: 'slack' | 'teams'; id: string; name: string }
 
 export type Approvals = 'ask' | 'auto' | 'all'
 

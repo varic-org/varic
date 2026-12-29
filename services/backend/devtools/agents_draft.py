@@ -32,7 +32,8 @@ READ_FILES = ('read', 'ls', 'find')
 #: What each setting must be, as JSON; one of another shape is left as the form has it.
 SHAPES = {'name': str, 'summary': str, 'instructions': str, 'tools': list, 'network': bool,
           'sandbox': bool, 'worktree': bool, 'approvals': str, 'effort': str, 'model': str,
-          'rules': list, 'unblock': list, 'repos': list, 'sources': dict, 'triggers': list}  # fmt: skip
+          'rules': list, 'unblock': list, 'repos': list, 'sources': dict, 'posts_to': list,
+          'triggers': list}  # fmt: skip
 
 
 def _live(project, agent, model: str, form: dict, actor) -> Live:
@@ -154,6 +155,8 @@ def check(d, agent, project, lv: Live, form: dict, problems: list[str]):
         _repos(out, d['repos'], lv, problems, needs)
     if 'sources' in d:
         _sources(out, d['sources'], agent, project, lv, problems)
+    if 'posts_to' in d:
+        _posts(out, d['posts_to'], lv, problems)
     if 'triggers' in d:
         out['triggers'] = _triggers(d['triggers'], agent, lv, problems, needs)
     return out, needs
@@ -253,15 +256,30 @@ def _sources(out, value, agent, project, lv: Live, problems) -> None:
     out['sources'] = sources
 
 
+def _posts(out, value, lv: Live, problems) -> None:
+    """The channels it posts in unasked: only ones the person picked, in the chat or on the form."""
+    known, kept = {**lv.placed, **lv.picked}, []
+    for channel in _said(value, 'a channel', problems):
+        row = next((c for c in chat_channels.registry().values() if c.names_channel(channel)), None)
+        if row is None or channel not in known:
+            problems.append('Dropped a channel to post in that you did not pick.')
+        else:
+            kept.append({'app': row.id, 'id': channel, 'name': known[channel]})
+    out['posts_to'] = kept
+    lv.posting = {p['id'] for p in kept}
+
+
 def _in_channel(config: dict, lv: Live) -> dict:
     """A chat trigger's config in a channel the person picked, in the chat or on the form. One the
-    model wrote itself is left out; the only channel picked in the chat stands in for it."""
+    model wrote itself is left out; the only channel picked in the chat stands in for it,
+    unless it was picked to post in."""
     rest = {k: v for k, v in config.items() if k not in ('channel_id', 'channel_name')}
     known, channel = {**lv.placed, **lv.picked}, config.get('channel_id')
     if not isinstance(channel, str) or channel not in known:
-        if len(lv.picked) != 1:
+        heard = [c for c in lv.picked if c not in lv.posting]
+        if len(heard) != 1:
             return rest
-        channel = next(iter(lv.picked))
+        channel = heard[0]
     return {**rest, 'channel_id': channel, 'channel_name': known[channel]}
 
 

@@ -5,10 +5,12 @@ message search: Microsoft has no app-only message search."""
 from __future__ import annotations
 
 from . import (
+    agents_posts,
     agents_teams,
     agents_teams_files,
     agents_teams_out,
     agents_teams_read,
+    agents_teams_tags,
     agents_triggers,
     teams_client,
 )
@@ -38,6 +40,11 @@ def _all_channels(conn) -> list[tuple[dict, dict]]:
 
 def label(team: dict, channel: dict) -> str:
     return f'{team.get("name") or team["id"]} › {channel["name"]}'
+
+
+def joined(conn) -> dict[str, str]:
+    """{id: "Team › Channel"} of what the bot is in."""
+    return {c['id']: label(t, c) for t, c in _all_channels(conn)}
 
 
 def _channel(conn, given, default: str) -> str:
@@ -81,7 +88,8 @@ def _read(conn, name, args, here: str, root: str) -> str:
             raise ValueError('Say whose name to look for.')
         people = {p['id']: p for t in (conn.public_config or {}).get('teams') or []
                   for p in graph.members(conn, t['id'])}  # fmt: skip
-        found = [f'{p["name"]} <{p["email"]}>' if p['email'] else p['name']
+        found = [' '.join(filter(None, (p['name'], p['email'] and f'<{p["email"]}>',
+                                        f'<@{p["id"]}>')))
                  for p in people.values() if given in f'{p["name"]} {p["email"]}'.lower()]  # fmt: skip
         return outside + '\n' + ('\n'.join(found[:10]) or f'Nobody named {given} here.')
     channel = _channel(conn, args.get('channel'), here)
@@ -115,7 +123,7 @@ def tool(turn, name, args) -> str | dict:
             return agents_teams_files.read(turn, conn, args.get('file_id'))
         if name in READ_TOOLS:
             return _read(conn, name, args, here if here.startswith('19:') else '', root)
-        if not conversation:
+        if not conversation and name != 'teams_post':
             raise ValueError('This turn has no Teams thread.')
         if name in ('teams_watch', 'teams_unwatch'):
             return _watch(turn, conn, _channel(conn, args.get('channel'), here), name, args)
@@ -137,7 +145,14 @@ def _post(turn, conn, conversation: str, here: str, args) -> str:
     text = str(args.get('text') or '').strip()
     if not text:
         raise ValueError('Say what to post.')
-    channel = _channel(conn, args.get('channel'), here)
+    given = args.get('channel')  # a listed name is the channel that was picked, even after a rename
+    channel = _channel(conn, agents_posts.listed(turn.agent, 'teams', given) or given, here)
+    if not channel:
+        raise ValueError('Supply a Teams channel.')
+    shown, tags, missing = agents_teams_tags.resolve(conn, channel, text)
+    if missing:
+        raise ValueError(f'Not posted: nobody there is {", ".join(f"<@{m}>" for m in missing)}. '
+                         'Find people with teams_find_user, or write the name without a tag.')  # fmt: skip
     if channel == here:
         if turn.settings.get('quiet'):
             raise ValueError('Not posted: this trigger works quietly, with no reply in its thread.')
@@ -146,7 +161,10 @@ def _post(turn, conn, conversation: str, here: str, args) -> str:
                              'put this message in your answer instead.')  # fmt: skip
         agents_teams_out.send(conn, {'conversation': conversation}, text, '')
         return 'Posted in your thread.'
-    teams_client.post_new(conn, channel, f'{text}\n\n_Asked in another Teams thread._')
+    asked = '\n\n_Asked in another Teams thread._' if here else ''
+    teams_client.post_new(
+        conn, channel, agents_teams_tags.attach({'text': f'{shown}{asked}'}, tags)
+    )
     return 'Posted.'
 
 

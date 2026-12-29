@@ -52,9 +52,12 @@ class Live:
     decides: bool = False
     #: The AI to put on the form, empty to keep the form's own.
     ai: agents_templates.Ai = agents_templates.Ai()
-    #: Slack channels by id, with their names: picked in the chat, and on the form's triggers.
+    #: Channels by id, with their names: picked in the chat, and on the form (its triggers, and
+    #: where it posts).
     picked: dict[str, str] = field(default_factory=dict)
     placed: dict[str, str] = field(default_factory=dict)
+    #: The channels this draft posts in.
+    posting: set[str] = field(default_factory=set)
     #: Everything the person wrote in the chat.
     said: str = ''
     #: The person drafting: whose sources it may tick.
@@ -103,11 +106,13 @@ def _list(value) -> list:
 
 
 def _placed(form: dict) -> dict[str, str]:
-    """The channels the form's triggers listen in."""
+    """The channels the form's triggers listen in, and those it posts in."""
     triggers = [t for t in _list(form.get('triggers')) if isinstance(t, dict)]
     configs = [c for t in triggers if isinstance(c := t.get('config'), dict)]
-    return {c['channel_id']: str(c.get('channel_name') or '') for c in configs
-            if c.get('channel_id') and isinstance(c['channel_id'], str)}  # fmt: skip
+    posts = [p for p in _list(form.get('posts_to')) if isinstance(p, dict)]
+    found = [*((p.get('id'), p.get('name')) for p in posts),
+             *((c.get('channel_id'), c.get('channel_name')) for c in configs)]  # fmt: skip
+    return {i: str(name or '') for i, name in found if i and isinstance(i, str)}
 
 
 def live(ctx, form: dict, chat: str, actor) -> Live:
@@ -172,6 +177,10 @@ def catalogue() -> str:
         "project's own, if it has one.",
         '- sources: {ids: null (every connected source, later ones too) or a list of source ids, '
         'change: the ids it may also change (Read and write), each change asked first; databases are always read only}.',
+        f'- posts_to: the {names} channels it posts in without asking, a list of channel ids. Any run can '
+        f'post in {names}, whatever started it, a schedule too: say in "instructions" what to post, in '
+        'which channel, and when to post nothing. A channel not in posts_to asks the person first. '
+        'Only ids the person picked (ask with a "channel" question) or already on the form.',
         "- model: keep the form's model; '' follows the project's default AI.",
         f'- triggers: [{{kind, config}}], kind one of {", ".join(TRIGGER_KINDS)}. '
         f'schedule: {{prompt, time "HH:MM", days [{days}], tz}} or {{prompt, every minutes '

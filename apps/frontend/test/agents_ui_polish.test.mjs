@@ -147,6 +147,8 @@ test("the web tools' steps say web, never the file Search", async () => {
   const { StepRow } = await load(`${DIR}StepRow.tsx`)
   const at = '2026-12-14T10:00:00Z'
   const said = (name, args) => text(mount(StepRow, { step: { id: 1, seq: 1, kind: 'tool_call', name, payload: { args }, created_at: at }, working: false }).flush())
+  assert.match(said('mcp__varic__slack_post', { channel: 'alerts', text: 'Late.' }), /^post ?#alerts on Slack · Late\./)
+  assert.match(said('teams_post', { channel: 'Ops › Alerts', text: 'Late.' }), /^post ?Ops › Alerts on Teams · Late\./)
   assert.match(said('web_search', { queries: ['varic'] }), /web search/)
   assert.match(said('web_fetch', { url: 'https://example.com/' }), /read page/)
   assert.doesNotMatch(said('web_fetch', { url: 'https://example.com/' }), /web_fetch/)

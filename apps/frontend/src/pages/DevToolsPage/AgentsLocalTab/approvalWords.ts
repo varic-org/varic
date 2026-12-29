@@ -22,6 +22,7 @@ const REASONS: Record<string, string> = {
   'changes something on GitHub': 'This changes something on GitHub.',
   'runs the agent again and again': 'This will keep running on a schedule.',
   'starts reading every message in a channel': 'The AI will read every message in that channel.',
+  'posts in a channel not on its list': 'This channel isn’t on the agent’s list.',
   'codex asks for more access than its sandbox': 'This needs more access than the AI normally has.',
   'your rule': 'You asked to be checked with on this.',
   'changes a file': 'You are asked before the AI changes a file.',
@@ -44,6 +45,9 @@ function place(path: string) {
   return folder ? `${name} in ${folder || '/'}` : name
 }
 
+/** A post's card: its first line names the app and the channel, the rest is the message. */
+const POST = /^(?:slack|teams): post (.+)\n/
+
 export interface AskWords { question: string; reason: string; caption: string }
 
 export function askWords(tool: string, text: string, why?: string): AskWords {
@@ -53,6 +57,8 @@ export function askWords(tool: string, text: string, why?: string): AskWords {
   const verb = READS.includes(kind) ? 'read' : 'change'
   if (text.startsWith('github:')) return { question: 'Let the AI make a change on GitHub?', reason, caption: 'What it will do' }
   if (text.startsWith('schedule:')) return { question: 'Let the AI set a repeating schedule?', reason, caption: 'What it will do' }
+  const post = POST.exec(text)
+  if (post) return { question: `Let the AI post in ${post[1]}?`, reason, caption: 'The message' }
   if (text.startsWith('slack:')) return { question: 'Let the AI watch a Slack channel?', reason, caption: 'What it will do' }
   if (SHELLS.includes(kind)) return { question: 'Let the AI run this command?', reason, caption: 'The command' }
   if (files.length > 1) return { question: `Let the AI ${verb} ${files.length} files?`, reason, caption: 'Files' }
@@ -66,17 +72,20 @@ export function askWords(tool: string, text: string, why?: string): AskWords {
 }
 
 const SERVER = 'server:'
+const POSTS = /^post:\w+:/
 
-/** What "always" allows from now on, on the button: every edit, looking on a server, or
- *  commands of the card's kinds. */
+/** What "always" allows from now on, on the button: every edit, posts in a channel,
+ *  looking on a server, or commands of the card's kinds. */
 export function alwaysWords(kinds?: string[]): string {
   if (!kinds?.length) return 'Always allow this'
   if (kinds.includes('edit')) return 'Allow all edits'
+  if (POSTS.test(kinds[0])) return `Always allow posts in ${kinds[0].replace(POSTS, '')}`
   const servers = kinds.filter(k => k.startsWith(SERVER)).map(k => k.slice(SERVER.length))
   const names = kinds.filter(k => !k.startsWith(SERVER))
   const said = [names.length && `${names.join(', ')} commands`, servers.length && `read-only commands on ${servers.join(', ')}`]
   return `Always allow ${said.filter(Boolean).join(' and ')}`
 }
 
-/** The exact text under the question: a lone file is shown as its path. */
-export const exactText = (text: string) => text.split('\n').map(l => l.startsWith('file:') ? l.slice(5) : l).join('\n')
+/** The exact text under the question: a lone file is shown as its path, a post as
+ *  its message. */
+export const exactText = (text: string) => text.replace(POST, '').split('\n').map(l => l.startsWith('file:') ? l.slice(5) : l).join('\n')

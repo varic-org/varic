@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Box, Button, Grid, Text } from '@varic/ui'
 import { Check, ChevronDown, ChevronRight, X } from '@varic/ui/icons'
 import type { AgentStep } from '../../../services/agentsLocalTypes'
-import { LABELS, elapsed, payloadText, summarize } from './turnPresentation'
+import { elapsed, payloadText, toolWords } from './turnPresentation'
 import { Spinner } from './threadParts'
 
 interface StepRowProps { step: AgentStep; result?: AgentStep; next?: AgentStep; working: boolean }
@@ -27,12 +27,15 @@ function Given({ step }: { step: AgentStep }) {
 
 const lines = (text: string) => { const n = text.split('\n').length; return `${n} line${n === 1 ? '' : 's'}` }
 
+const POST_STEP = /^(?:slack|teams): post (.+)\n?/
+
 export function StepRow({ step, result, next, working }: StepRowProps) {
   const [expanded, setExpanded] = useState(false)
   if (step.kind === 'approval' || step.kind === 'approval_result') {
     const p = step.payload as { text?: string; decision?: string; always?: boolean }
-    const line = step.kind === 'approval' ? `Asked before running: ${p.text}`
-      : `${p.decision === 'allow' ? 'Allowed' : 'Denied'}${p.always ? ' · saved as a rule' : ''}`
+    const to = POST_STEP.exec(p.text ?? '')
+    const line = step.kind === 'approval' ? to ? `Asked before posting in ${to[1]}: ${p.text?.slice(to[0].length)}` : `Asked before running: ${p.text}`
+      : `${p.decision === 'allow' ? 'Allowed' : 'Denied'}${p.always ? ' · won’t ask again' : ''}`
     return <Text px="8px" py="4px" fontSize="13px" color="fg.muted" whiteSpace="pre-wrap" overflowWrap="anywhere">{line}</Text>
   }
   if (step.kind === 'context') return <Given step={step} />
@@ -50,8 +53,8 @@ export function StepRow({ step, result, next, working }: StepRowProps) {
   const pending = working && step.kind === 'tool_call' && !result
   const failed = step.kind === 'error' || result?.kind === 'error' || !!(result?.payload as { error?: boolean } | null)?.error
   const output = result ? payloadText(result.payload) : step.kind === 'tool_result' || step.kind === 'error' ? payloadText(step.payload) : ''
-  const summary = step.kind === 'error' ? output.split('\n')[0]
-    : summarize(args)
+  const said = toolWords(step.name ?? '', args)
+  const summary = step.kind === 'error' ? output.split('\n')[0] : said.what
   const took = elapsed(step.created_at, next?.created_at ?? result?.created_at ?? (working ? null : step.created_at))
   const meta = pending ? `running · ${took}` : failed ? took : [output && lines(output), took].filter(Boolean).join(' · ')
   return <Box>
@@ -61,7 +64,7 @@ export function StepRow({ step, result, next, working }: StepRowProps) {
       bg={failed ? 'danger.subtle' : expanded || pending ? 'bg.subtle' : undefined} _hover={{ bg: failed ? 'danger.subtle' : 'bg.subtle' }}>
       {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
       <Box color={failed ? 'danger.solid' : 'accent.solid'}>{failed ? <X size={14} /> : pending ? <Spinner /> : <Check size={14} />}</Box>
-      <Text fontWeight={500} truncate>{step.kind === 'error' ? 'error' : LABELS[step.name.toLowerCase()] ?? step.name ?? 'tool'}</Text>
+      <Text fontWeight={500} truncate>{step.kind === 'error' ? 'error' : said.label || 'tool'}</Text>
       <Text truncate color={failed ? 'danger.solid' : 'fg.muted'}>{summary}</Text>
       <Text fontSize="11.5px" color={failed ? 'danger.solid' : 'fg.subtle'}>{meta}</Text>
     </Button>

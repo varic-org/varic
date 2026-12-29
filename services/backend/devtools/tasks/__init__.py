@@ -51,6 +51,7 @@ from .agents import (
     agent_slack_message,  # noqa: F401  (re-exported: task, an earlier version enqueued it)
     drain_agent_events,  # noqa: F401  (re-exported: task, agents_inbox wakes with it)
     fire_agent_schedules,  # noqa: F401  (re-exported: task, beat row 0141 names it)
+    list_agent_channel,  # noqa: F401  (re-exported: task, agents_always enqueues it)
     post_agent_reply,  # noqa: F401  (re-exported: task, agents.settle enqueues it)
 )
 from .endpoint_checks import (

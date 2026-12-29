@@ -1,6 +1,12 @@
 from __future__ import annotations
 
-from . import agents_slack_files, agents_slack_read, agents_slack_text, agents_triggers
+from . import (
+    agents_posts,
+    agents_slack_files,
+    agents_slack_read,
+    agents_slack_text,
+    agents_triggers,
+)
 from .agents_slack import _api, _channel_name, for_agent
 from .models import AgentTrigger
 
@@ -56,6 +62,17 @@ def _channel(conn, given, default):
         if name == given:
             return channel
     raise ValueError(f'The bot is not in a channel named #{given}.')
+
+
+def _post_channel(turn, conn, given, here):
+    """The channel a post goes to: the run's own, or one the bot is in. A name on the agent's list
+    is the channel that was picked, even after a rename."""
+    channel = agents_posts.listed(turn.agent, 'slack', given) or _channel(conn, given, here)
+    if not channel:
+        raise ValueError('Supply a Slack channel.')
+    if channel != here and channel not in _joined(conn):
+        raise ValueError('The bot is not in that Slack channel.')
+    return channel
 
 
 def _read(conn, name, args, here, thread):
@@ -132,7 +149,9 @@ def tool(turn, name, args) -> str | dict:
     here, thread = target.get('channel'), target.get('thread_ts')
     if name in READ_TOOLS:
         return _read(conn, name, args, here, thread)
-    if not here:
+    if name == 'slack_find_user':
+        return _find_user(conn, str(args.get('name') or '').strip().lstrip('@').lower())
+    if not here and name != 'slack_post':
         raise ValueError('This turn has no Slack thread.')
     if name == 'slack_react':
         channel = _channel(conn, args.get('channel'), here)
@@ -149,7 +168,7 @@ def tool(turn, name, args) -> str | dict:
         text = str(args.get('text') or '').strip()
         if not text:
             raise ValueError('Say what to post.')
-        channel = _channel(conn, args.get('channel'), here)
+        channel = _post_channel(turn, conn, args.get('channel'), here)
         if channel == here:
             if turn.settings.get('quiet'):
                 raise ValueError(
@@ -163,14 +182,13 @@ def tool(turn, name, args) -> str | dict:
             for part in agents_slack_text.parts(text):
                 _api(conn, 'chat.postMessage', channel=here, text=part, thread_ts=thread)
             return 'Posted in your thread.'
-        link = _api(conn, 'chat.getPermalink', channel=here, message_ts=thread).get('permalink', '')
         body = agents_slack_text.parts(text)
-        body[-1] += f'\n_asked in <{link}|this thread>_'
+        if here:
+            asked = _api(conn, 'chat.getPermalink', channel=here, message_ts=thread)
+            body[-1] += f'\n_asked in <{asked.get("permalink", "")}|this thread>_'
         for part in body:
             _api(conn, 'chat.postMessage', channel=channel, text=part)
         return 'Posted.'
-    if name == 'slack_find_user':
-        return _find_user(conn, str(args.get('name') or '').strip().lstrip('@').lower())
     if name in ('slack_watch', 'slack_unwatch'):
         return _watch(turn, conn, _channel(conn, args.get('channel'), here), name, args)
     raise ValueError(f'No Slack tool named {name}.')

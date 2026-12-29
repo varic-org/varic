@@ -97,6 +97,19 @@ class PickerTests(base.DraftCase):
         out = self.ask(draft, {'form': {'triggers': [trigger]}})[0].json()
         self.assertEqual(out['draft']['triggers'], [trigger])
 
+    def test_it_posts_only_in_picked_channels_and_a_trigger_does_not_take_one_of_them(self):
+        self.slack = True
+        ask, pick = _q(kind='channel'), {'channel': {'id': 'C1', 'name': 'eng'}}
+        mention = {'kind': 'mention', 'config': {}}
+        draft = base._draft({'posts_to': ['C1', 'C404'], 'triggers': [mention]})
+        out = self.after(ask, pick, draft)[0]
+        eng = {'app': 'slack', 'id': 'C1', 'name': 'eng'}
+        self.assertEqual(out['draft']['posts_to'], [eng])
+        self.assertEqual(out['draft']['triggers'], [mention])
+        self.assertIn('Dropped a channel to post in that you did not pick.', out['problems'])
+        kept = self.ask(base._draft({'posts_to': ['C1']}), {'form': {'posts_to': [eng]}})[0].json()
+        self.assertEqual(kept['draft']['posts_to'], [eng])
+
     def test_a_channel_may_be_watched_for_alerts_and_a_watch_says_what_for(self):
         self.slack = True
         watch = {'kind': 'watch', 'config': {'prompt': 'New Sentry errors: say the likely cause.'}}

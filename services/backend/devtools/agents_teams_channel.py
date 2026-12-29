@@ -109,6 +109,7 @@ CHANNEL = ChatChannel(
     reply=agents_teams_reply.reply,
     waiting=agents_teams_reply.waiting,
     notes=notes,
+    joined=agents_teams_tools.joined,
     files_in=agents_teams_files.files,
     tool=agents_teams_tools.tool,
     tool_prefix='teams_',

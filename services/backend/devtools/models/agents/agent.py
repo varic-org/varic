@@ -75,6 +75,8 @@ class Agent(TimestampedModel):
     #: The connected sources it may ask (`agents_sources`): `ids` None = every one, those connected
     #: later too; `change` = the ids it may change things in, each change asked first.
     sources = models.JSONField(default=_every_source, blank=True)
+    #: The Slack and Teams channels it posts in without asking, [{app, id, name}] (`agents_posts`).
+    posts_to = models.JSONField(default=list, blank=True)
     #: Desktop only, no project: the folder on this computer it works in; '' = its scratch folder.
     workdir = models.CharField(max_length=1024, blank=True, default='')
     template = models.CharField(max_length=60, blank=True, default='')

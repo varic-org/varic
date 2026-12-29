@@ -144,6 +144,8 @@ run "only ready sandboxed agents see the browser tool" "$PY" -m unittest \
   agents_core.tests.test_agents_browser
 run "an always answer on an ssh card opens that server, never this computer" "$PY" -m unittest \
   agents_core.tests.test_agents_remote
+run "a post outside the agent's channel list asks first" "$PY" -m unittest \
+  agents_core.tests.test_agents_posts
 
 # The database executor against a REAL Postgres (R383). `integrations/database/tests/test_live.py` proves what
 # the backend asks a driver to do; only a server proves the feature: the read-only session

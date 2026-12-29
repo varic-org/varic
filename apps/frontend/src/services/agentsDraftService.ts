@@ -1,6 +1,6 @@
 // Create via AI: one chat turn that asks, checks what is connected and proposes an agent's setup.
 import api from './axios'
-import type { AgentRule, AgentSources, Approvals, TemplateNeed } from './agentsLocalTypes'
+import type { AgentRule, AgentSources, Approvals, PostChannel, TemplateNeed } from './agentsLocalTypes'
 import type { TriggerConfig, TriggerKind } from './agentsTriggerTypes'
 
 export interface DraftMessage { role: 'user' | 'assistant'; text: string }
@@ -16,6 +16,7 @@ interface FullDraft {
   tools: string[]
   repos: string[]
   sources: AgentSources
+  posts_to: PostChannel[]
   network: boolean
   sandbox: boolean
   worktree: boolean

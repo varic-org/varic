@@ -80,11 +80,12 @@ GROUPS = {
                           'required': ['reaction']}},
         {'name': 'teams_post', 'description': 'Post a message: leave channel out for your thread, '
          'or name another Teams channel you are in (a new post there). When your final answer is '
-         'posted in your thread for you, a message for that thread goes in your answer.',
+         'posted in your thread for you, a message for that thread goes in your answer. To notify '
+         'someone, write <@id> (find it with teams_find_user): a plain @name notifies nobody.',
          'input_schema': {'type': 'object', 'properties': {'text': _S, 'channel': _S},
                           'required': ['text']}},
         {'name': 'teams_find_user', 'description': 'Find people in the teams you are in by name or '
-         'email: their name and work email.',
+         'email. Answers each match with the <@id> that notifies them when written in a message.',
          'input_schema': {'type': 'object', 'properties': {'name': _S}, 'required': ['name']}},
         {'name': 'teams_watch', 'description': 'Keep watching a Teams channel you are in, when '
          'someone asks you to keep an eye on it: each new post there comes to you in one chat, and '
@@ -93,6 +94,31 @@ GROUPS = {
          'input_schema': {'type': 'object', 'properties': {'job': _S, 'channel': _S}, 'required': ['job']}},
         {'name': 'teams_unwatch', 'description': "Stop watching a Teams channel (left out: this "
          "thread's).", 'input_schema': {'type': 'object', 'properties': {'channel': _S}}},
+    ],
+    # The apps a run talks in no thread of: it posts in a channel it names.
+    'slack_send': [
+        {'name': 'slack_list_channels', 'description': 'The Slack channels you are in.',
+         'input_schema': {'type': 'object', 'properties': {}}},
+        {'name': 'slack_post', 'description': 'Post a message in a Slack channel you are in, by its '
+         'name. To notify someone, write <@U123> (find it with slack_find_user): a plain @name '
+         'notifies nobody.',
+         'input_schema': {'type': 'object', 'properties': {'text': _S, 'channel': _S},
+                          'required': ['text', 'channel']}},
+        {'name': 'slack_find_user', 'description': 'Find people in the Slack workspace by name. '
+         'Answers each match with the <@U123> that notifies them when written in a message.',
+         'input_schema': {'type': 'object', 'properties': {'name': _S}, 'required': ['name']}},
+    ],
+    'teams_send': [
+        {'name': 'teams_list_channels', 'description': 'The Teams channels you are in, as '
+         '"Team › Channel (id)".', 'input_schema': {'type': 'object', 'properties': {}}},
+        {'name': 'teams_post', 'description': 'Post a message in a Teams channel you are in, named '
+         '"Team › Channel". To notify someone, write <@id> (find it with teams_find_user): a plain '
+         '@name notifies nobody.',
+         'input_schema': {'type': 'object', 'properties': {'text': _S, 'channel': _S},
+                          'required': ['text', 'channel']}},
+        {'name': 'teams_find_user', 'description': 'Find people in the teams you are in by name or '
+         'email. Answers each match with the <@id> that notifies them when written in a message.',
+         'input_schema': {'type': 'object', 'properties': {'name': _S}, 'required': ['name']}},
     ],
     'jobs': [
         {'name': 'schedule_run', 'description': 'Run yourself again later: to follow up, check '

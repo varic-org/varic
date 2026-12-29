@@ -24,6 +24,14 @@ def post_agent_reply(turn_id):
         channel.reply(turn)
 
 
+@shared_task(name='devtools.tasks.list_agent_channel')
+def list_agent_channel(agent_id, app, channel):
+    """An "always" on a post: the channel joins the agent's list."""
+    from ..agents_posts import add
+
+    add(agent_id, app, channel)
+
+
 @shared_task(name='devtools.tasks.drain_agent_events')
 def drain_agent_events():
     """The inbox's wake: waiting agent events become runs (`agents_inbox.drain`)."""

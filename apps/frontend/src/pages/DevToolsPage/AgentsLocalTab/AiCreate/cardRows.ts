@@ -6,6 +6,7 @@ import type { AgentTrigger } from '../../../../services/agentsTriggerTypes'
 import { modelIdLabel } from '../../../../components/ModelPicker/gateway'
 import { EFFORTS } from '../agentOptions'
 import { canLine, sourcesLine, startsLine } from '../Inspector/summary'
+import { postsLine } from '../Inspector/postsLine'
 import { ACTIONS, APPROVALS, APPROVALS_SAID } from '../RulesCard'
 import { slackManner } from '../triggerPresentation'
 import { applyDraft, sameRule } from './applyDraft'
@@ -30,6 +31,7 @@ export function cardRows(draft: AgentDraft, agent: LocalAgent, triggers: AgentTr
   const added = without(rules, had), removed = without(had, rules)
   const gone = (agent.repos ?? []).filter(r => !repos.includes(r))
   const manners = [...new Set(starts.map(slackManner).filter(Boolean))]
+  const posts = after.posts_to ?? [], wasIn = agent.posts_to ?? []
   const approvals = after.approvals ?? 'ask'
   const worktree = !!after.worktree !== !!agent.worktree, effort = (after.effort ?? '') !== (agent.effort ?? '')
   return [
@@ -45,6 +47,9 @@ export function cardRows(draft: AgentDraft, agent: LocalAgent, triggers: AgentTr
       opens: [...removed.filter(r => r.action === 'block').map(r => `Removes ${ruleLine(r)}`), ...added.filter(r => r.action === 'allow').map(r => `Adds ${ruleLine(r)}`)] },
     { label: 'GitHub repos', value: repos.join(', ') || (agent.project_id === null ? 'None' : 'The project’s own'), changes: gone.map(r => `Removes ${r}`) },
     { label: 'Sources', value: sourcesLine(after.sources) },
+    ...(posts.length || wasIn.length ? [{ label: 'Posts to', value: posts.map(postsLine).join(', ') || 'Asks each time',
+      changes: wasIn.filter(p => !posts.some(x => x.id === p.id)).map(p => `Removes ${postsLine(p)}`),
+      opens: posts.filter(p => !wasIn.some(x => x.id === p.id)).map(p => `Adds ${postsLine(p)}`) }] : []),
     { label: 'Model', value: after.model ? modelIdLabel(after.model, after.provider) : 'Not set' },
     ...(effort ? [{ label: 'Effort', value: EFFORTS.find(e => e.value === (after.effort ?? ''))?.label ?? after.effort }] : []),
   ]

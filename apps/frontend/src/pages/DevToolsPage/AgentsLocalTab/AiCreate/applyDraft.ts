@@ -10,13 +10,13 @@ type Applied = Pick<LocalAgent, 'id' | 'rules' | 'project_id'>
 
 const SLACK = ['mention', 'match', 'watch']
 /** Taken as the AI set them, when it set them. */
-const KEPT = ['network', 'sandbox', 'worktree', 'repos', 'sources', 'rules', 'effort', 'approvals'] as const
+const KEPT = ['network', 'sandbox', 'worktree', 'repos', 'sources', 'posts_to', 'rules', 'effort', 'approvals'] as const
 /** `v` with every object's keys in one order, to compare what two writers made. */
 export const ordered = (v: unknown): unknown => Array.isArray(v) ? v.map(ordered)
   : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1).map(([k, x]) => [k, ordered(x)])) : v
 export const same = (a: unknown, b: unknown) => JSON.stringify(ordered(a)) === JSON.stringify(ordered(b))
 
-const FORM: (keyof AgentInput)[] = ['name', 'instructions', 'model', 'provider', 'effort', 'tools', 'repos', 'sources', 'network', 'sandbox',
+const FORM: (keyof AgentInput)[] = ['name', 'instructions', 'model', 'provider', 'effort', 'tools', 'repos', 'sources', 'posts_to', 'network', 'sandbox',
   'worktree', 'approvals', 'rules', 'proactive', 'proactive_tz', 'project_id', 'workspace_id']
 /** The agent's settings as the draft turn reads them. */
 export const formOf = (agent: Saved): Partial<AgentInput> => Object.fromEntries(FORM.map(k => [k, agent[k]]))
@@ -83,7 +83,7 @@ export function applyDraft(draft: AgentDraft, agent: Applied, existing: Existing
 
 const SECTION: Partial<Record<keyof AgentInput, string>> = {
   tools: 'Can touch', network: 'Can touch', sandbox: 'Can touch', worktree: 'Can touch', approvals: 'Can touch', rules: 'Can touch',
-  sources: 'Sources', model: 'Model', provider: 'Model', effort: 'Model', repos: 'Can touch',
+  sources: 'Sources', posts_to: 'Posts to', model: 'Model', provider: 'Model', effort: 'Model', repos: 'Can touch',
 }
 
 /** The inspector sections whose value the patch (and new triggers) change. */

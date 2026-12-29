@@ -9,7 +9,7 @@ import re
 
 from agentbuilder.slack_tables import FENCE, find
 
-from . import teams_client
+from . import agents_teams_tags, teams_client
 from .chat_pieces import pieces
 
 LIMIT = 20000  # Teams takes about 28 KB per message; this leaves room for the envelope
@@ -99,8 +99,15 @@ def _preview(data: str, more_at: str) -> str:
 def send(conn, target: dict, text: str, more_at: str = '') -> None:
     """Post the answer into the thread, piece by piece; a refused piece is logged and the rest
     still goes."""
+    try:
+        text, tags, _ = agents_teams_tags.resolve(conn, target['conversation'], text)
+    except teams_client.TeamsError as exc:
+        teams_client.log.warning('teams people could not be read, so nobody is tagged: %s', exc)
+        text, tags = agents_teams_tags.TAG.sub('someone', text), []
     for activity in messages(text, more_at):
         try:
-            teams_client.send(conn, target['conversation'], activity)
+            teams_client.send(
+                conn, target['conversation'], agents_teams_tags.attach(activity, tags)
+            )
         except teams_client.TeamsError as exc:
             teams_client.log.warning('teams post failed: %s', exc)

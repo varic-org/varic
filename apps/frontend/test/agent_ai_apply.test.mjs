@@ -18,6 +18,7 @@ beforeEach(() => stores.forEach(m => m.clear()))
 const options = await load(`${DIR}agentOptions.ts`)
 const presentation = await load(`${DIR}triggerPresentation.ts`)
 const { cardRows } = await load(`${DIR}AiCreate/cardRows.ts`, { '../agentOptions': options, '../RulesCard': await load(`${DIR}RulesCard.tsx`),
+  '../Inspector/postsLine': await load(`${DIR}Inspector/postsLine.ts`),
   '../Inspector/summary': await load(`${DIR}Inspector/summary.ts`, { '../agentOptions': options, '../triggerPresentation': presentation }),
   '../../../../components/ModelPicker/gateway': await loadTs('../src/components/ModelPicker/gateway.ts') })
 const { recent } = await loadTs('../src/pages/DevToolsPage/AgentsLocalTab/AiCreate/recent.ts')
@@ -52,6 +53,15 @@ test('the person’s Block rules stay in what Apply saves, one added since the d
   assert.equal(row('Command rules', { rules: [ASK] }).value, 'Block git push --force*, Ask rm *')
   assert.deepEqual(row('Command rules', { rules: [] }).opens, [])
   assert.equal(row('Command rules', { rules: [], unblock: [BLOCK.pattern] }).value, 'None')
+})
+
+test('the card says where it posts, and warns of each channel it may now post in unasked', () => {
+  const alerts = { app: 'slack', id: 'C1', name: 'alerts' }, ops = { app: 'teams', id: '19:x', name: 'Ops › Alerts' }
+  assert.equal(row('Posts to', { name: 'D' }), undefined)
+  const both = row('Posts to', { posts_to: [alerts, ops] }, { ...AGENT, posts_to: [alerts] })
+  assert.deepEqual([both.value, both.opens, both.changes], ['#alerts, Ops › Alerts', ['Adds Ops › Alerts'], []])
+  const none = row('Posts to', { posts_to: [] }, { ...AGENT, posts_to: [alerts] })
+  assert.deepEqual([none.value, none.changes], ['Asks each time', ['Removes #alerts']])
 })
 
 test('worktree and effort show when they change, and cleared repos read as cleared', () => {

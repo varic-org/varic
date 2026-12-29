@@ -113,6 +113,7 @@ CHANNEL = ChatChannel(
     reply=agents_slack_reply.reply,
     waiting=agents_slack_reply.waiting,
     notes=notes,
+    joined=agents_slack_tools._joined,
     files_in=agents_slack_in.files,
     tool=agents_slack_tools.tool,
     tool_prefix='slack_',

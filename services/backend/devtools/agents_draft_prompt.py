@@ -32,13 +32,13 @@ false when only one can (approvals, effort, a single schedule).
 full connected list. Its options are only suggestions, 0 to {plans_core.MAX_OPTIONS}, each label \
 one repo's owner/name exactly as listed. Recommending one is optional: only for a reason in the \
 person's words or the form, given as evidence, never because it is listed first.
-- To ask which Slack or Teams channel a trigger listens in, add "kind": "channel" with "options": []: \
+- To ask which Slack or Teams channel a trigger listens in, or it posts in, add "kind": "channel" with "options": []: \
 the person picks from the channels the bot is in. Use the channel_id the answer gives.
 - Answers come back as a ```{plans_core.ANSWERS_TAG} block or as the person's own words.
 - Never propose a repo, source or tool that is not listed below. Say what is already \
 connected that the agent will use, and what it still needs.
 - When you know enough, END your message with ONE ```{DRAFT_TAG} block:
-  {{"draft": {{"name", "summary" (one line), "instructions", "tools", "repos", "sources", \
+  {{"draft": {{"name", "summary" (one line), "instructions", "tools", "repos", "sources", "posts_to", \
 "network", "sandbox", "worktree", "approvals", "effort", "model", "rules", "unblock", "triggers"}}, \
 "needs": [{{"kind": one of {', '.join(NEED_KINDS)}, "label", "why"}}]}}
   "needs" lists only what is NOT connected and this agent needs. Leave a setting out to keep \

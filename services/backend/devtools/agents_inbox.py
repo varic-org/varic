@@ -21,7 +21,7 @@ from django.utils import timezone
 from agents_core.login import harness_for
 from core import background
 
-from . import agents, agents_login, execution
+from . import agents, agents_always, agents_login, execution
 from .models import Agent, AgentEvent, AgentStep, AgentTrigger, AgentTurn, HostWork
 
 log = logging.getLogger('varic.devtools')
@@ -380,7 +380,7 @@ def _feed(e: AgentEvent, turn: AgentTurn) -> None:
         item = {'kind': 'approval', 'approval': p['id'], 'decision': p['decision'],
                 'always': p['always']}  # fmt: skip
         if p['always']:
-            agents._save_always(AgentStep.objects.select_related('turn').get(pk=int(e.key)),
+            agents_always.save(AgentStep.objects.select_related('turn').get(pk=int(e.key)),
                                 p['decision'])  # fmt: skip
     else:
         item = {'kind': 'steer', 'message': e.text}

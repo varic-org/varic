@@ -90,6 +90,23 @@ class TeamsReplyTests(TeamsCase):
         self.assertTrue(big.startswith('```\nday,n\nd0,0'), big)
         self.assertIn('[Full data in Varic](http', big)
 
+    def test_an_answer_tags_people_in_its_text_and_its_table(self):
+        self.answers = {'pagedmembers': {'members': [{'aadObjectId': 'a1', 'name': 'Ana'}]},
+                        **self.answers}  # fmt: skip
+        turn = self.run_to(final='Hi <@a1> and <@zz>\n\n| who |\n|---|\n| <@a1> |\n\nDone')
+        agents_teams_reply.reply(turn)
+        text, table, last = [a for _, a in self.posts()]
+        tag = {'type': 'mention', 'text': '<at>Ana</at>', 'mentioned': {'id': 'a1', 'name': 'Ana'}}
+        self.assertEqual(text['text'].strip(), 'Hi <at>Ana</at> and someone')
+        self.assertEqual(text['entities'], [tag])
+        self.assertEqual(table['attachments'][0]['content']['msteams'], {'entities': [tag]})
+        self.assertNotIn('entities', last)
+
+    def test_an_answer_is_still_posted_when_the_people_cannot_be_read(self):
+        self.status = {'pagedmembers': 500, **self.status}
+        agents_teams_reply.reply(self.run_to(final='Hi <@a1>'))
+        self.assertEqual(self.texts(), ['Hi someone'])
+
     def test_a_quiet_run_posts_nothing(self):
         turn = self.run_to(final='done it')
         turn.settings = {**turn.settings, 'quiet': True}

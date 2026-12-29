@@ -3,7 +3,7 @@ import secrets
 import shlex
 import threading
 
-from . import internals, proxy, remote, rules
+from . import internals, posts, proxy, remote, rules
 
 GATES = {}
 POLL_S = 240  # a long wait answers `wait` before a harness's HTTP client gives up
@@ -102,6 +102,9 @@ class Gate:
                 return {'decision': 'allow'}
             if pattern in ALWAYS_ASKS or every or rules.changes_server(tool, given):
                 card['once'] = True
+            if to := posts.kinds(rules.varic_name(tool), given):
+                # Beside the person's own Ask rule, which stays ahead of any channel, no "always".
+                card.update({'kinds': to} if why == posts.WHY else {'once': True})
             text = self.redact(rules.subject(tool, given)[1])
             if every and action == 'ask' and len(text) > rules.LONGEST:
                 return {

@@ -36,6 +36,28 @@ test('the reason is a sentence, and how it was decided is never shown', () => {
   assert.equal(reasonWords(), 'Varic checks with you before this.')
 })
 
+test('a post names its channel, shows the message as it will read, and "always" is that channel', () => {
+  const slack = 'slack: post #alerts\nBackup failed.\n\nfile:/x is missing'
+  assert.deepEqual(askWords('mcp__varic__slack_post', slack, 'posts in a channel not on its list'),
+    { question: 'Let the AI post in #alerts?', reason: 'This channel isn’t on the agent’s list.', caption: 'The message' })
+  assert.match(exactText(slack), /^Backup failed\.\n/)
+  assert.equal(askWords('teams_post', 'teams: post Ops › Alerts\nHi', '').question, 'Let the AI post in Ops › Alerts?')
+  assert.equal(alwaysWords(['post:slack:#alerts']), 'Always allow posts in #alerts')
+  assert.equal(alwaysWords(['post:teams:Ops › Alerts']), 'Always allow posts in Ops › Alerts')
+  assert.equal(askWords('slack_watch', 'slack: watch #ops: errors', '').question, 'Let the AI watch a Slack channel?')
+})
+
+const { postsLine, postsSaid } = await loadTs('../src/pages/DevToolsPage/AgentsLocalTab/Inspector/postsLine.ts')
+
+test('Posts to says what happens elsewhere, as Before risky steps has it', () => {
+  assert.equal(postsLine({ app: 'slack', id: 'C1', name: 'alerts' }), '#alerts')
+  assert.equal(postsLine({ app: 'teams', id: '19:x', name: 'Ops › Alerts' }), 'Ops › Alerts')
+  assert.match(postsSaid(0), /^Pick Slack or Teams channels.* asks you first\.$/)
+  assert.match(postsSaid(2), /^It posts here without asking\..* asks you first\.$/)
+  assert.match(postsSaid(1, 'auto'), /decision model/)
+  assert.match(postsSaid(1, 'all'), /any channel without asking/)
+})
+
 const { modelChanges } = await loadTs('../src/pages/DevToolsPage/AgentsLocalTab/turnPresentation.ts')
 
 test('a reply on another model than the one before it is marked, and only that one', () => {

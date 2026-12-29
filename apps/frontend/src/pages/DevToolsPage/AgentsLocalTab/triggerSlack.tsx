@@ -60,23 +60,27 @@ interface ChannelSelectProps {
   /** This workspace can have Teams (a personal one cannot). */
   teamsCan?: boolean
   disabled?: boolean
+  /** Offer "Anywhere" too (a trigger's choice). */
+  anywhere?: boolean
+  /** Channels already chosen, left out. */
+  skip?: string[]
   onChange: (id: string, name: string) => void
 }
 
 /** Anywhere the bot is, or one channel it is in; a saved channel it has left stays choosable. With
  *  Teams too, channels group by app: Slack, then each team. */
-export function ChannelSelect({ connection, ready, teams, teamsCan = true, bot, id, name, disabled, onChange }: ChannelSelectProps) {
+export function ChannelSelect({ connection, ready, teams, teamsCan = true, bot, id, name, disabled, anywhere = true, skip = [], onChange }: ChannelSelectProps) {
   const channels = ready ? connection?.channels ?? [] : []
   const joined = teams?.listening ? teamsChannels(teams) : []
   const slackGroup = joined.length ? 'Slack' : `@${bot} is in`
   const items = [...channels.map(c => ({ value: c.id, label: `#${c.name}`, group: slackGroup, name: c.name })),
-    ...joined.map(c => ({ value: c.id, label: c.label, group: `Teams · ${c.team}`, name: c.label }))]
+    ...joined.map(c => ({ value: c.id, label: c.label, group: `Teams · ${c.team}`, name: c.label }))].filter(c => !skip.includes(c.value))
   const kept = id && id !== '*' && !items.some(c => c.value === id)
   const keptItem = kept ? [{ value: id, label: isTeamsChannel(id) ? name || id : `#${name || id}`, group: isTeamsChannel(id) ? 'Teams' : slackGroup, name: name ?? '' }] : []
   const any = { value: '*', label: `Anywhere @${bot} is` }
   const on = ready || joined.length > 0
   return <SearchSelect size="sm" aria-label="Channel" placeholder={on ? 'Find a channel' : teamsCan ? 'Connect Slack or Teams first' : 'Connect Slack first'}
     disabled={!on || disabled} value={id || ''} emptyText={joined.length ? 'No channels match.' : 'No joined channels match.'}
-    items={[any, ...[...keptItem, ...items].map(({ value, label, group }) => ({ value, label, group }))]}
+    items={[...(anywhere ? [any] : []), ...[...keptItem, ...items].map(({ value, label, group }) => ({ value, label, group }))]}
     onValueChange={v => onChange(v, v === '*' ? '' : items.find(c => c.value === v)?.name ?? name ?? '')} />
 }

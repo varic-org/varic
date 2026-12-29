@@ -46,11 +46,23 @@ export function summarize(args: unknown): string {
   return Object.values(a).map(v => typeof v === 'string' ? v : JSON.stringify(v)).join(' · ')
 }
 
+const POST = /(?:^|__)(slack|teams)_post$/
+/** A tool's name and what it was asked, in words: a post says its channel and app. */
+export function toolWords(name: string, args: unknown): { label: string; what: string } {
+  const app = POST.exec(name)?.[1]
+  if (!app) return { label: LABELS[name.toLowerCase()] ?? name, what: summarize(args) }
+  const { channel, text } = (args && typeof args === 'object' ? args : {}) as { channel?: string; text?: string }
+  const to = String(channel ?? '').trim().replace(/^#/, '')
+  const where = to ? `${app === 'slack' ? '#' : ''}${to} on ${app === 'slack' ? 'Slack' : 'Teams'}` : 'this thread'
+  return { label: 'post', what: [where, text].filter(Boolean).join(' · ') }
+}
+
 /** A tool call in a few words: "edit app.ts". */
 export function stepLabel(step: AgentStep): string {
   const p = step.payload as { args?: unknown; arguments?: unknown } | null
-  const what = summarize(p?.args ?? p?.arguments ?? step.payload).split('\n')[0]
-  return `${LABELS[step.name.toLowerCase()] ?? step.name}${what ? ` ${what.length > 48 ? `${what.slice(0, 47)}…` : what}` : ''}`
+  const said = toolWords(step.name, p?.args ?? p?.arguments ?? step.payload)
+  const what = said.what.split('\n')[0]
+  return `${said.label}${what ? ` ${what.length > 48 ? `${what.slice(0, 47)}…` : what}` : ''}`
 }
 
 // `once`: codex asked for more access than its sandbox gives. That card asks every time, so a rule

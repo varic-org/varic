@@ -155,10 +155,10 @@ def send(conn, conversation: str, activity: dict) -> None:
                          status=resp.status_code)  # fmt: skip
 
 
-def post_new(conn, channel: str, text: str) -> None:
+def post_new(conn, channel: str, activity: dict) -> None:
     """A new post (its own thread) in a channel of a team the bot is in."""
     body = {'isGroup': True, 'channelData': {'channel': {'id': channel}},
-            'activity': {'type': 'message', 'text': text, 'textFormat': 'markdown'}}  # fmt: skip
+            'activity': {'type': 'message', 'textFormat': 'markdown', **activity}}  # fmt: skip
     resp = call(conn, 'POST', '/v3/conversations', body)
     if resp.status_code >= 300:
         raise TeamsError(

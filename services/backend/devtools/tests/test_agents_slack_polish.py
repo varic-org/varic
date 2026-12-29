@@ -82,7 +82,12 @@ class RenderedReplyTests(SlackCase):
 
         def fake(method, url, **kw):
             calls.append((url.rsplit('/', 1)[1], kw.get('json')))
-            return mock.Mock(json=lambda: {'ok': True, 'permalink': 'http://p'})
+            answer = {
+                'ok': True,
+                'permalink': 'http://p',
+                'channels': [{'id': 'C7', 'name': 'ops'}],
+            }
+            return mock.Mock(json=lambda: answer)
 
         with mock.patch('requests.request', side_effect=fake):
             agents_slack_tools.tool(turn, 'slack_post', {'text': '**hi** <@U2>'})

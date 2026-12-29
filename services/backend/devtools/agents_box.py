@@ -18,6 +18,7 @@ from . import (
     agents_issues,
     agents_jobs,
     agents_login,
+    agents_posts,
     agents_pr_branch,
     agents_seen,
     agents_sources,
@@ -168,7 +169,7 @@ def spec(work: HostWork) -> dict:
     fields['provider'] = login['provider']
     if login['provider'] == 'endpoint' and not agents_login.thinks(ctx, fields.get('model')):
         fields['effort'] = ''  # Pi marks a model with a level as reasoning; a plain one may 400
-    for key in ('slack_thread', 'picked', 'sources'):
+    for key in ('slack_thread', 'picked', 'sources', 'posts_to'):
         fields.pop(key, None)
     quiet = bool(fields.pop('quiet', False))
     where, tz = fields.pop('where', ''), fields.pop('tz', '') or _zone(turn)
@@ -180,6 +181,9 @@ def spec(work: HostWork) -> dict:
     note, lead = notes.note, notes.lead
     repos = agents_github.repos(agent)
     github = not fields.get('review') and agents_github.available(ctx, repos)
+    sends = [] if fields.get('review') or builds else agents_posts.apps(turn, ctx.box, chat)
+    note = f'{note} {agents_posts.brief(agent, sends, chat)}'.strip()
+    fields['rules'] = [*(fields['rules'] or []), *agents_posts.rules(agent)]
     if github:
         mine = ', '.join(repos)
         note = f"{note} Your GitHub repositories (the github tool's repo): {mine}.".strip()
@@ -187,7 +191,7 @@ def spec(work: HostWork) -> dict:
     groups = (
         ['memory']
         if fields.get('review')
-        else [*notes.groups]
+        else [*notes.groups, *(f'{app}_send' for app in sends)]
         + ['github'] * github
         + ['sources'] * bool(sources)
         + ['web'] * (agents_web.enabled(agent) and agents_web.box_knows(ctx.box))
