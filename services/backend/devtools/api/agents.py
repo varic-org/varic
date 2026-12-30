@@ -18,7 +18,7 @@ from .. import (
 )
 from .. import workspace_keys as ws_keys
 from ..extension import agent as extension_agent
-from ..models import AgentEvent, AgentTurn
+from ..models import Agent, AgentEvent, AgentTurn, WorkspaceMembership
 from . import devtools_auth, get_project_or_404
 
 router = Router(auth=devtools_auth)
@@ -54,10 +54,25 @@ def _agent(request, agent_id):
 
 
 def _out(request, agent, seen=None) -> dict:
-    """The agent as this person is sent it: no connection they may not use is named, and its
-    last turn as they may see it."""
+    """The agent as this person is sent it: its sources whole (`agents_sources.shown`), its last
+    turn as they may see it, and whose access a run nobody asks for uses (`built_by`)."""
+    seen = {} if seen is None else seen
     sources = agents_sources.shown(agent, request.user, seen)
-    return {**agents_seen.agent(request.user, agent, agents.agent_out(agent)), 'sources': sources}
+    out = agents_seen.agent(request.user, agent, agents.agent_out(agent))
+    return {**out, 'sources': sources, 'built_by': _built_by(agent, seen)}
+
+
+def _built_by(agent, seen) -> str:
+    """Its builder's name while they are an active member of its workspace (`seen` holds each
+    workspace's, read once), else ''."""
+    key = ('active', agent.workspace_id)
+    if key not in seen:
+        seen[key] = set(WorkspaceMembership.objects.filter(
+            workspace_id=agent.workspace_id, status=WorkspaceMembership.Status.ACTIVE,
+            user__is_active=True,
+        ).values_list('user_id', flat=True))  # fmt: skip
+    u = agent.created_by
+    return (u.get_full_name() or u.username) if u and u.pk in seen[key] else ''
 
 
 def turn_or_404(request, turn_id):
@@ -145,11 +160,12 @@ def _ctx(request, project_id, workspace_id, box_id):
 @router.get('/sources/')
 def sources(request, project_id: int | None = None, workspace_id: int | None = None,
             agent_id: int | None = None):  # fmt: skip
-    """The connected sources an agent there may tick on its Sources card; with `agent_id`, that
-    agent's card, which offers what the agent was given too."""
+    """The connected sources an agent there shows on its Sources card, as this person may tick
+    them. `agent_id`: that agent's card; it must be one they may open."""
     workspace, project = place(request, project_id, workspace_id)
-    agent = _agent(request, agent_id) if agent_id is not None else None
-    return agents_sources.rows(project, workspace, request.user, agent)
+    if agent_id is not None:
+        _agent(request, agent_id)
+    return agents_sources.rows(project, workspace, request.user)
 
 
 @router.get('/providers/')
@@ -225,8 +241,8 @@ def ship_chat(request, agent_id: int, session: int):
 @router.get('/')
 def list_agents(request, workspace_id: int | None = None):
     found = _listed(request, agents.visible(request.user), workspace_id)
-    found = agents_seen.with_last_used(found.select_related('project', 'workspace'))
-    found, seen = found.prefetch_related('connection_grants'), {}
+    found = agents_seen.with_last_used(found.select_related('project', 'workspace', 'created_by'))
+    seen = {}
     return [_out(request, a, seen) for a in found.exclude(template=workstream_chat.TEMPLATE)]
 
 
@@ -290,6 +306,9 @@ def update_agent(request, agent_id: int, data: dict = Body(...)):
     if why := workstream_chat.fixed(agent, data) or extension_agent.kept(agent, data):
         raise HttpError(400, why)
     with transaction.atomic():
+        if 'sources' in data:  # read under its row lock, so an untick at the same time stands
+            locked = Agent.objects.select_for_update().filter(pk=agent.pk)
+            agent.sources = locked.values_list('sources', flat=True).get()
         if 'project_id' in data and data['project_id'] != agent.project_id:
             _, project = place(request, data['project_id'], agent.workspace_id)
             call(agents.move_untouched, agent, project)

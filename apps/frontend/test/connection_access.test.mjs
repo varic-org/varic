@@ -32,7 +32,7 @@ const { kindHere } = await import(compile('components/WorkspaceKind/kind.ts', 'k
   s => s.replace("'../../utils/runnerStatus'", `'${HOST}'`)))
 const A = await import(compile('pages/DevToolsPage/IntegrationsTab/access.ts', 'access.mjs',
   s => s.replace("'../../../utils/connectionAccess'", `'${ACCESS}'`)))
-const { quietLine, CHANGE_NOTE, LIMITED_NOTE, GIVEN_NOTE, THROUGH_NOTE } = await import(compile(
+const { quietLine, builderLine, CHANGE_NOTE, LIMITED_NOTE, NO_ACCESS_NOTE } = await import(compile(
   'pages/DevToolsPage/AgentsLocalTab/sourceAccess.ts', 'sourceAccess.mjs'))
 
 const row = (over) => ({ id: 1, integration: 'http', name: 'Jira', public_config: {}, ...over })
@@ -72,11 +72,8 @@ test('`can_use` is read in the one helper and nowhere else in the app', () => {
 test('a row its reader can use says who can use it, limited or not', () => {
   const chosen = { label: 'Chosen people', limited: true }
   assert.deepEqual(A.whoOf(row({ access: 'restricted', can_use: true })), chosen)
-  assert.deepEqual(A.whoOf(row({ access: 'restricted', can_use: true, has_agents: false })), chosen)
-  assert.deepEqual(A.whoOf(row({ access: 'restricted', can_use: true, has_agents: true })), { label: 'Chosen people and agents', limited: true })
   assert.deepEqual(A.whoOf(row({ access: 'everyone', can_use: true })), { label: 'Everyone', limited: false })
   assert.deepEqual(A.whoOf(row({})), { label: 'Everyone', limited: false })
-  assert.equal(A.whoOf(row({ access: 'restricted', can_use: false, has_agents: true })), null)
   assert.equal(A.whoOf(row({ access: 'restricted', can_use: false })), null)
 })
 
@@ -92,10 +89,9 @@ test('a closed row is named by its kind and wears the mark its remaining details
 test('no word the page shows is one of the internal ones', () => {
   const said = JSON.stringify([A.WHO_CHOSEN, A.WHO_EVERYONE, A.CLOSED_SENTENCE, A.SHARE, A.COPY.sub, A.COPY.everyone, A.COPY.chosen,
     A.COPY.title('x'), A.COPY.warning('x'), A.COPY.savedChosen('x'), A.COPY.savedEveryone('x'), A.COPY.saveFailed('x'),
-    A.COPY.gone('x'), A.COPY.loadFailed('x'), A.COPY.teamFailed, A.COPY.nobody, LIMITED_NOTE, GIVEN_NOTE, THROUGH_NOTE,
-    A.WHO_AGENTS, A.COPY.agents, A.COPY.pickAgents, A.COPY.agentsHelp('x'), A.COPY.noAgents, A.COPY.agentGone,
-    A.COPY.agentsFailed, A.COPY.agentsLoading, A.COPY.warningAgents('x'), A.COPY.savedChosenAgents('x'),
-    A.summaryLine('restricted', [], 1), A.summaryLine('restricted', [], 2)])
+    A.COPY.gone('x'), A.COPY.loadFailed('x'), A.COPY.teamFailed, A.COPY.nobody, LIMITED_NOTE, NO_ACCESS_NOTE,
+    A.COPY.losing('Asha', ['Notes'], 'x'), A.COPY.saveAnyway, builderLine('Asha'), builderLine(''),
+    A.summaryLine('restricted', [])])
   assert.doesNotMatch(said, /\b(acl|grant|restricted|redacted|permission)/i)
 })
 
@@ -142,13 +138,9 @@ const roster = [person(1, 'priya'), person(2, 'adam'), person(3, 'maya'), person
 const access = (over = {}) => ({
   access: 'restricted', can_use: true, can_manage_access: true, refusal: null, always: [priya, adam],
   members: [{ kind: 'member', ...person(3, 'maya') }, { kind: 'member', ...person(6, 'lena', 'suspended') }],
-  agents: [],
   ...over,
 })
 const names = (people) => people.rows.map(r => r.name)
-const triage = { agent_id: 11, name: 'Triage bot', project_id: 2, project_deleted: false }
-const oldBot = { agent_id: 12, name: 'Old bot', project_id: 9, project_deleted: true }
-const candidates = [{ id: 14, name: 'Release notes' }, { id: 11, name: 'Triage bot' }, { id: 13, name: 'Alpha' }]
 
 test('the list runs: you, who always can, the people it is given to, then the rest', () => {
   const people = A.peopleRows(access(), roster, 5, [3, 6])
@@ -206,77 +198,42 @@ test('the count is who can use it once saved: a suspended person cannot', () => 
   assert.equal(A.summaryLine('restricted', rows([])), '3 people can use this')
   const solo = A.peopleRows(access({ always: [priya], members: [] }), [person(1, 'priya')], 1, []).rows
   assert.equal(A.summaryLine('restricted', solo), 'Only you can use this')
-  assert.equal(A.summaryLine('restricted', rows([3, 6]), 0), '4 people can use this')
-  assert.equal(A.summaryLine('restricted', rows([3, 6]), 2), '4 people and 2 agents can use this')
-  assert.equal(A.summaryLine('restricted', rows([3, 6]), 1), '4 people and 1 agent can use this')
-  assert.equal(A.summaryLine('restricted', solo, 3), 'You and 3 agents can use this')
-  assert.equal(A.summaryLine('restricted', solo, 1), 'You and 1 agent can use this')
-  assert.equal(A.summaryLine('everyone', rows([3]), 2), 'Everyone in the workspace can use this')
-})
-
-// ── the agents that can use it ───────────────────────────────────────────────
-
-test('the agents list: the ones it is given to first, then the rest, each by name', () => {
-  const held = access({ agents: [triage, oldBot] })
-  const items = A.agentItems(held, candidates, [11, 12])
-  assert.deepEqual(items.map(i => i.label), ['Old bot', 'Triage bot', 'Alpha', 'Release notes'])
-  assert.deepEqual(items.map(i => i.value), ['12', '11', '13', '14'])
-  assert.deepEqual(items.find(i => i.value === '11'), { value: '11', label: 'Triage bot' })
-})
-
-test('an agent whose project was deleted shows only while still picked, drawn back, and never comes back', () => {
-  const held = access({ agents: [triage, oldBot] })
-  const old = A.agentItems(held, [...candidates, { id: 12, name: 'Old bot' }], [11, 12]).find(i => i.value === '12')
-  assert.deepEqual(old, { value: '12', label: 'Old bot', dimmed: true, subtext: A.COPY.agentGone })
-  assert.equal(A.COPY.agentGone, 'Its project was deleted — untick to remove')
-  assert.deepEqual(A.agentItems(held, [...candidates, { id: 12, name: 'Old bot' }], [11]).map(i => i.value), ['11', '13', '14'])
-})
-
-test('when the agents list fails or is loading, the ones it is given to still show', () => {
-  const held = access({ agents: [triage, oldBot] })
-  assert.deepEqual(A.agentItems(held, null, [11, 12]).map(i => i.label), ['Old bot', 'Triage bot'])
-  assert.deepEqual(A.agentItems(access(), [], []), [])
 })
 
 test('the draft opens on what is saved, without the people who always can', () => {
-  assert.deepEqual(A.draftOf(access(), 5), { choice: 'restricted', ticked: [3, 6], agents: [] })
+  assert.deepEqual(A.draftOf(access(), 5), { choice: 'restricted', ticked: [3, 6] })
   const withMe = access({ members: [{ kind: 'member', ...person(3, 'maya') }, { kind: 'member', ...person(5, 'zed') }] })
-  assert.deepEqual(A.draftOf(withMe, 5), { choice: 'restricted', ticked: [3], agents: [] })
-  assert.deepEqual(A.draftOf(access({ access: 'everyone', members: [] }), 1), { choice: 'everyone', ticked: [], agents: [] })
-  assert.deepEqual(A.draftOf(access({ agents: [triage, oldBot] }), 5).agents, [11, 12])
+  assert.deepEqual(A.draftOf(withMe, 5), { choice: 'restricted', ticked: [3] })
+  assert.deepEqual(A.draftOf(access({ access: 'everyone', members: [] }), 1), { choice: 'everyone', ticked: [] })
 })
 
 test('Save is offered only when the choice or the set of people changed', () => {
   const saved = access()
-  assert.equal(A.changed(saved, { choice: 'restricted', ticked: [6, 3], agents: [] }, 5), false)
-  assert.equal(A.changed(saved, { choice: 'restricted', ticked: [3], agents: [] }, 5), true)
-  assert.equal(A.changed(saved, { choice: 'restricted', ticked: [3, 6, 4], agents: [] }, 5), true)
-  assert.equal(A.changed(saved, { choice: 'everyone', ticked: [3, 6], agents: [] }, 5), true)
+  assert.equal(A.changed(saved, { choice: 'restricted', ticked: [6, 3] }, 5), false)
+  assert.equal(A.changed(saved, { choice: 'restricted', ticked: [3] }, 5), true)
+  assert.equal(A.changed(saved, { choice: 'restricted', ticked: [3, 6, 4] }, 5), true)
+  assert.equal(A.changed(saved, { choice: 'everyone', ticked: [3, 6] }, 5), true)
   const open = access({ access: 'everyone', members: [] })
-  assert.equal(A.changed(open, { choice: 'everyone', ticked: [4], agents: [11] }, 5), false)
-  assert.equal(A.changed(open, { choice: 'restricted', ticked: [], agents: [] }, 5), true)
-  const held = access({ agents: [triage] })
-  assert.equal(A.changed(held, { choice: 'restricted', ticked: [3, 6], agents: [11] }, 5), false)
-  assert.equal(A.changed(held, { choice: 'restricted', ticked: [3, 6], agents: [] }, 5), true)
-  assert.equal(A.changed(held, { choice: 'restricted', ticked: [3, 6], agents: [11, 13] }, 5), true)
+  assert.equal(A.changed(open, { choice: 'everyone', ticked: [4] }, 5), false)
+  assert.equal(A.changed(open, { choice: 'restricted', ticked: [] }, 5), true)
 })
 
 test('Save sends the choice, and for chosen people exactly the ticked ones', () => {
-  const saved = access()
-  assert.deepEqual(A.bodyOf({ choice: 'everyone', ticked: [3, 4], agents: [11] }, saved), { access: 'everyone' })
-  assert.deepEqual(A.bodyOf({ choice: 'restricted', ticked: [4, 3, 4], agents: [] }, saved), { access: 'restricted', user_ids: [3, 4] })
-  assert.deepEqual(A.bodyOf({ choice: 'restricted', ticked: [], agents: [] }, saved), { access: 'restricted', user_ids: [] })
+  assert.deepEqual(A.bodyOf({ choice: 'everyone', ticked: [3, 4] }), { access: 'everyone' })
+  assert.deepEqual(A.bodyOf({ choice: 'restricted', ticked: [4, 3, 4] }), { access: 'restricted', user_ids: [3, 4] })
+  assert.deepEqual(A.bodyOf({ choice: 'restricted', ticked: [] }), { access: 'restricted', user_ids: [] })
 })
 
-test('Save sends agent_ids only when the set of agents changed', () => {
-  const held = access({ agents: [triage, oldBot] })
-  assert.deepEqual(A.bodyOf({ choice: 'restricted', ticked: [3], agents: [12, 11] }, held), { access: 'restricted', user_ids: [3] })
-  assert.deepEqual(A.bodyOf({ choice: 'restricted', ticked: [3], agents: [11] }, held),
-    { access: 'restricted', user_ids: [3], agent_ids: [11] })
-  assert.deepEqual(A.bodyOf({ choice: 'restricted', ticked: [3], agents: [14, 11, 12] }, held),
-    { access: 'restricted', user_ids: [3], agent_ids: [11, 12, 14] })
-  assert.deepEqual(A.bodyOf({ choice: 'restricted', ticked: [3], agents: [] }, held),
-    { access: 'restricted', user_ids: [3], agent_ids: [] })
+test('before a save, each builder who would lose it is named with their agents', () => {
+  const losing = [
+    { user_id: 3, name: 'Asha Rao', agents: [{ id: 11, name: 'Notes' }, { id: 12, name: 'Triage' }] },
+    { user_id: 4, name: 'tom', agents: [{ id: 13, name: 'Ops' }] },
+  ]
+  assert.deepEqual(A.losingLines(losing, 'Payroll DB'), [
+    "Asha Rao's agents Notes, Triage will no longer be able to use Payroll DB.",
+    "tom's agent Ops will no longer be able to use Payroll DB.",
+  ])
+  assert.deepEqual(A.losingLines([], 'Payroll DB'), [])
 })
 
 // ── the agent's Sources card ─────────────────────────────────────────────────
@@ -288,16 +245,17 @@ test('a limited source says so under its name, unless a louder line is already t
   assert.equal(quietLine(false, undefined), '')
 })
 
-test('a source the agent holds says who it serves; one only the agent can use says who may change it', () => {
-  assert.equal(LIMITED_NOTE, 'Limited to chosen people. The agent uses it only when one of them sends the message.')
-  assert.equal(GIVEN_NOTE, 'Limited to chosen people. This agent can use it for anyone who talks to it.')
-  assert.equal(THROUGH_NOTE,
-    'Limited to chosen people. This agent can use it for anyone who talks to it; only chosen people can change its access.')
-  // through > every change asks first > the agent holds it > limited
-  assert.equal(quietLine(true, true, true, true), THROUGH_NOTE)
-  assert.equal(quietLine(false, true, true, true), THROUGH_NOTE)
-  assert.equal(quietLine(true, true, true, false), CHANGE_NOTE)
-  assert.equal(quietLine(false, true, true, false), GIVEN_NOTE)
-  assert.equal(quietLine(false, true, false, false), LIMITED_NOTE)
-  assert.equal(quietLine(false, false, false, false), '')
+test('a source the viewer cannot use says so, louder than any other quiet line', () => {
+  assert.equal(NO_ACCESS_NOTE, "You don't have access to this source.")
+  assert.equal(LIMITED_NOTE, 'Limited to chosen people. The agent uses it only when one of them asks.')
+  assert.equal(quietLine(true, true, true), NO_ACCESS_NOTE)
+  assert.equal(quietLine(false, false, true), NO_ACCESS_NOTE)
+  assert.equal(quietLine(true, true, false), CHANGE_NOTE)
+  assert.equal(quietLine(false, true, false), LIMITED_NOTE)
+})
+
+test('the agent screen says whose access a run nobody asks for uses', () => {
+  assert.equal(builderLine('Asha Rao'), "Runs nobody asks for use Asha Rao's access.")
+  assert.equal(builderLine(''), 'Runs nobody asks for use only sources open to everyone.')
+  assert.equal(builderLine(undefined), 'Runs nobody asks for use only sources open to everyone.')
 })

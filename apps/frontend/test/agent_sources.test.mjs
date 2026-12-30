@@ -67,3 +67,20 @@ test('the card never says "MCP"', () => {
   for (const name of ['AgentSources.tsx', 'sourceAccess.ts'])
     assert.ok(!/\bMCP\b/.test(read(join(TAB, name))), `${name} says "MCP"`)
 })
+
+test('a source the viewer cannot use keeps its tick through their ticking and "include later" off', () => {
+  const all = ['1', '2', '9']
+  // Every source, 9 closed to them: unticking 1 keeps 9 ticked.
+  assert.deepEqual(S.tick(S.EVERY, all, '1', false).ids, ['2', '9'])
+  // Turning "include later" off keeps 9 too.
+  assert.deepEqual(S.includeLater(S.EVERY, all, false).ids, all)
+  assert.equal(S.ticked({ ids: ['9'], change: [] }, '9'), true)
+})
+
+test('"include later" is locked on for a viewer who cannot use every source, never off', () => {
+  const rows = [{ no_access: false }, { no_access: true }]
+  assert.equal(S.laterLocked(rows, { ids: ['1'], change: [] }), true)
+  assert.equal(S.laterLocked(rows, S.EVERY), false)
+  assert.equal(S.laterLocked([{ no_access: false }, {}], { ids: [], change: [] }), false)
+  assert.equal(S.LATER_LOCKED, 'Only someone who can use every source can turn this on.')
+})

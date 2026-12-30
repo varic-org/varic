@@ -343,14 +343,21 @@ def _turn(agent: Agent, session: int, batch: list[AgentEvent]) -> AgentTurn:
     )  # fmt: skip
 
 
+def asker(e: AgentEvent) -> tuple:
+    """Who asked: the member who sent it in the app, and the person a channel named. A run reads
+    its sources as its asker (`agents_sources.actor_of`)."""
+    said = e.payload.get('invoker') or {}
+    return e.sent_by_id, str(said.get('via') or ''), str(said.get('ref') or '')
+
+
 def _alike(e: AgentEvent):
-    """What must match for events to share a run; None for one that runs alone. The sender is
-    part of it: a run reads its sources as one person (`agents_sources.actor_of`)."""
+    """What must match for events to share a run; None for one that runs alone. The asker is
+    part of it, so two people never share one run."""
     r = e.run
     if r.get('job') or r.get('review') or e.payload.get('files') or e.source in ALONE:
         return None
     return (e.source, bool(r.get('reply_to')), bool(e.payload.get('quiet')), r.get('approvals', ''),
-            json.dumps(r.get('settings'), sort_keys=True), e.sent_by_id)  # fmt: skip
+            json.dumps(r.get('settings'), sort_keys=True), asker(e))  # fmt: skip
 
 
 def _folds(e: AgentEvent, active: AgentTurn | None) -> bool:
@@ -366,10 +373,17 @@ def _folds(e: AgentEvent, active: AgentTurn | None) -> bool:
         return ok
     if not live or e.run.get('steer') != active.id:
         return False
-    if active.sent_by_id not in (None, e.sent_by_id):  # another person's run: it waits as theirs
+    if asker(e) != _asker_of(active):  # another person's run: it waits as theirs
         return False
     provider = agents_login.pick(execution.of_agent(active.agent), active.agent.provider)
     return bool(provider) and harness_for(provider) == 'pi'
+
+
+def _asker_of(turn: AgentTurn) -> tuple:
+    """Its asker (`asker`): its sender, and the person its latest message from a channel named."""
+    named = turn.events.filter(payload__has_key='invoker').order_by('-id').first()
+    said = (named.payload['invoker'] if named else None) or {}
+    return turn.sent_by_id, str(said.get('via') or ''), str(said.get('ref') or '')
 
 
 def _feed(e: AgentEvent, turn: AgentTurn) -> None:

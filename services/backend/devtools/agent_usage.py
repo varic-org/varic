@@ -178,7 +178,6 @@ def window(days: int, tz: ZoneInfo) -> tuple:
 def report(agent, days: int, tz: ZoneInfo, viewer=None) -> dict:
     """What its runs cost and came to, as `viewer` may read it."""
     from .agents_seen import hidden
-    from .connection_scope import through
 
     viewer_id = getattr(viewer, 'pk', None)
     first, since = window(days, tz)
@@ -214,7 +213,7 @@ def report(agent, days: int, tz: ZoneInfo, viewer=None) -> dict:
         ]
     )
     why = failed_builds([u.turn_id for u in recent if u.turn_id])
-    closed = hidden(through(agent, viewer), [u.turn for u in recent]) if viewer else {}
+    closed = hidden(viewer, [u.turn for u in recent]) if viewer else {}
     return {
         'days': days, 'tz': str(tz),
         'totals': {'runs': runs, 'failed': t['failed'], 'cost_usd': _f(t['cost']),

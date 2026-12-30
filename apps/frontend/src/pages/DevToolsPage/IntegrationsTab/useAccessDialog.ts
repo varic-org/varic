@@ -3,15 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toaster } from '@varic/ui'
 import { devtoolsService } from '../../../services'
-import { agentsLocalService } from '../../../services/agentsLocalService'
 import { connectionService } from '../../../services/connectionService'
 import type { Connection, ConnectionAccess } from '../../../services/connectionTypes'
 import { extractError } from '../../../utils/apiError'
 import { isFixedUserHost } from '../../../utils/runnerStatus'
-import { COPY, agentItems, bodyOf, changed, draftOf, peopleRows, stillPickable, summaryLine } from './access'
+import { COPY, bodyOf, changed, draftOf, losingLines, peopleRows, stillPickable, summaryLine } from './access'
 import { statusOf } from '../../../utils/apiError'
 import { sayGone } from './rowGone'
-import type { AgentCandidate, Candidate, Choice, Draft } from './access'
+import type { Candidate, Choice, Draft } from './access'
 
 interface Args {
   row: Connection
@@ -25,14 +24,14 @@ export function useAccessDialog({ row, workspaceId, onClose, onChanged }: Args) 
   const [roster, setRoster] = useState<Candidate[] | null>(null)
   const [canInvite, setCanInvite] = useState(false)
   const [teamFailed, setTeamFailed] = useState(false)
-  const [agents, setAgents] = useState<AgentCandidate[] | null>(null)
-  const [agentsFailed, setAgentsFailed] = useState(false)
   const [meId, setMeId] = useState<number | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [query, setQuery] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  /** What this draft's save would take from agents (a dry run's answer); null: not asked yet. */
+  const [losing, setLosing] = useState<string[] | null>(null)
   // Read through a ref so a parent re-render never re-reads the dialog and drops the draft.
   const out = useRef({ onClose, onChanged })
   out.current = { onClose, onChanged }
@@ -59,11 +58,6 @@ export function useAccessDialog({ row, workspaceId, onClose, onChanged }: Args) 
     )
   }, [workspaceId])
 
-  const loadAgents = useCallback(() => {
-    setAgentsFailed(false)
-    agentsLocalService.listAgents(workspaceId).then(setAgents, () => setAgentsFailed(true))
-  }, [workspaceId])
-
   /** Read who can use it. `keep`: after a refused save, leave the draft and the error alone. */
   const load = useCallback((keep = false) => {
     setLoadFailed(false)
@@ -79,7 +73,7 @@ export function useAccessDialog({ row, workspaceId, onClose, onChanged }: Args) 
     )
   }, [row.id, gone, lost])
 
-  useEffect(() => { load(); loadTeam(); loadAgents() }, [load, loadTeam, loadAgents])
+  useEffect(() => { load(); loadTeam() }, [load, loadTeam])
   // Someone who left since the dialog opened is no longer ticked.
   useEffect(() => {
     if (!access) return
@@ -97,49 +91,54 @@ export function useAccessDialog({ row, workspaceId, onClose, onChanged }: Args) 
   // The count ignores the search: it says who can use it, not who is on screen.
   const summary = useMemo(
     () => (access && draft
-      ? summaryLine(draft.choice, peopleRows(access, roster, meId, draft.ticked).rows, draft.agents.length) : ''),
+      ? summaryLine(draft.choice, peopleRows(access, roster, meId, draft.ticked).rows) : ''),
     [access, roster, meId, draft],
   )
-  const agentList = useMemo(
-    () => (access && draft ? agentItems(access, agents, draft.agents) : []),
-    [access, agents, draft],
-  )
 
-  const edit = (next: Draft) => { setDraft(next); setError('') }
+  const edit = (next: Draft) => { setDraft(next); setError(''); setLosing(null) }
   const choose = (choice: Choice) => { if (draft) edit({ ...draft, choice }) }
   const toggle = (userId: number, on: boolean) => {
     if (!draft) return
     const rest = draft.ticked.filter(id => id !== userId)
     edit({ ...draft, ticked: on ? [...rest, userId] : rest })
   }
-  const pickAgents = (ids: number[]) => { if (draft) edit({ ...draft, agents: ids }) }
 
+  /** Save. The first press asks what the save would take from agents; when it would take
+   *  something, the dialog says so and the next press saves. */
   const save = () => {
     if (!access || !draft || saving) return
     setSaving(true)
     setError('')
-    connectionService.setAccess(row.id, bodyOf(draft, access)).then(
+    const body = bodyOf(draft)
+    const asked = losing !== null
+    const run = asked ? connectionService.setAccess(row.id, body)
+      : connectionService.setAccess(row.id, { ...body, dry_run: true }).then((dry) => {
+        const lines = losingLines(dry.losing ?? [], row.name)
+        if (lines.length) { setLosing(lines); return null }
+        return connectionService.setAccess(row.id, body)
+      })
+    run.then(
       (saved) => {
-        const said = saved.access === 'everyone' ? COPY.savedEveryone(row.name)
-          : saved.agents.length ? COPY.savedChosenAgents(row.name) : COPY.savedChosen(row.name)
+        if (!saved) return
+        const said = saved.access === 'everyone' ? COPY.savedEveryone(row.name) : COPY.savedChosen(row.name)
         toaster.create({ description: said })
         out.current.onChanged()
         out.current.onClose()
       },
       (e) => {
         if (lost(e)) return
+        setLosing(null)
         setError(extractError(e, COPY.saveFailed(row.name)))
         // Someone may have left since the dialog opened: show the list as it is now.
         load(true)
         loadTeam()
-        loadAgents()
       },
     ).finally(() => setSaving(false))
   }
 
   return {
     access, draft, people, summary, query, setQuery, saving, error, loadFailed, teamFailed, canInvite,
-    agentList, agentsLoading: agents === null && !agentsFailed, agentsFailed, pickAgents, retryAgents: loadAgents,
+    losing: losing ?? [],
     teamLoaded: roster !== null,
     dirty: Boolean(access && draft && changed(access, draft, meId)),
     /** Limiting it for the first time: say what stops using it. */

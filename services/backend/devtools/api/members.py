@@ -13,7 +13,7 @@ from datetime import timedelta
 from django.db import transaction
 from ninja.errors import HttpError
 
-from .. import api, boxes
+from .. import agents_sources_loss, api, boxes
 from ..models import Workspace, WorkspaceInvite, WorkspaceMembership
 from ..schemas import (
     InviteBatchOut,
@@ -108,8 +108,10 @@ def remove_member(request, workspace_id: int, user_id: int):
     ):
         raise HttpError(409, 'Transfer ownership before removing the last owner.')
     with transaction.atomic():
+        before = agents_sources_loss.held(ws.id, builder_id=user_id)
         boxes.seat_lost(m)
         m.delete()
+        agents_sources_loss.settle(before)
     return 200, None
 
 
@@ -370,9 +372,11 @@ def suspend_member(request, workspace_id: int, user_id: int):
     ):
         raise HttpError(409, 'The last owner cannot be suspended.')
     with transaction.atomic():
+        before = agents_sources_loss.held(ws.id, builder_id=user_id)
         boxes.seat_lost(m)
         m.status = WorkspaceMembership.Status.SUSPENDED
         m.save(update_fields=['status', 'updated_at'])
+        agents_sources_loss.settle(before)
     return api._membership_out(m)
 
 

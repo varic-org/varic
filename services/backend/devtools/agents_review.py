@@ -71,10 +71,10 @@ def _review(agent, last: AgentTurn, span, turns: int) -> None:
     calls = AgentStep.objects.filter(turn__in=span, kind='tool_call')
     names = list(calls.values_list('name', flat=True))
     from .agents_seen import for_model
-    from .connection_scope import through
+    from .connection_scope import SYSTEM
 
     shown = list(span.order_by('-id')[:turns])[::-1]
-    left = for_model(through(agent), shown)  # memory is read in every chat, by anyone
+    left = for_model(SYSTEM, shown)  # memory is read in every chat, by anyone
     lines = [f'Message: {t.prompt}\n{"" if t.id in left else _did(t)}'
              f'You answered: {left.get(t.id, t.final_text)}' for t in shown]  # fmt: skip
     AgentTurn.objects.filter(pk=last.pk).update(settings={**last.settings, 'reviewed': True})

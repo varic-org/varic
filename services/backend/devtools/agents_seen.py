@@ -1,6 +1,5 @@
 """What an agent turn returned is shown to, and fed back for, only someone who may use every
-still-existing connection it dialled (`AgentTurn.used_sources`). A viewer reads as themselves
-with what the agent was given (`connection_scope.through`): they could ask the agent anyway.
+still-existing connection it dialled (`AgentTurn.used_sources`): a viewer reads as themselves.
 
 A hidden turn keeps the person's prompt, its status and its file changes; its answer, steps,
 live text and error are not sent, and `hidden_by` names the connections. A turn with no stamp
@@ -15,7 +14,6 @@ from django.db import transaction
 from django.db.models import OuterRef, Subquery
 
 from . import agents, connection_scope, hidden_words
-from .connection_scope import through
 from .models import AgentStep, AgentTurn
 
 GONE = 'That approval does not exist.'
@@ -27,7 +25,7 @@ def hidden(actor, turns) -> dict:
 
 
 def of(viewer, turn) -> list:
-    return hidden(through(turn.agent, viewer), [turn]).get(turn.id, [])
+    return hidden(viewer, [turn]).get(turn.id, [])
 
 
 def masked(out: dict, names: list) -> dict:
@@ -43,7 +41,7 @@ def turn(viewer, t) -> dict:
 
 def turns(viewer, agent, found) -> list:
     found = list(found)
-    closed = hidden(through(agent, viewer), found)
+    closed = hidden(viewer, found)
     return [masked(agents.turn_out(t), closed.get(t.id, [])) for t in found]
 
 
@@ -64,7 +62,7 @@ def agent(viewer, a, out: dict) -> dict:
             )
         else:
             row = a.turns.only('id', 'used_sources').filter(pk=last['id']).first()
-        masked(last, hidden(through(a, viewer), [row]).get(last['id'], []))
+        masked(last, hidden(viewer, [row]).get(last['id'], []))
     return out
 
 
@@ -78,7 +76,7 @@ def with_last_used(agents):
 def sessions(viewer, a, q: str = '') -> list:
     from . import agents_chats
 
-    return agents_chats.sessions(a, q, viewer.pk, actor=through(a, viewer))
+    return agents_chats.sessions(a, q, viewer.pk, actor=viewer)
 
 
 def approval(user, aid: str) -> None:
@@ -112,8 +110,8 @@ def carry(turn_pk, ids) -> None:
 
 
 def closed_to_all(turn) -> list:
-    """The connections this chat used that not everyone talking to the agent may use: what is
-    kept from it (memory, a job's prompt) is read in every chat, Slack's too."""
+    """The connections this chat used that not everyone may use: what is kept from it (memory, a
+    job's prompt) is read in every chat, Slack's too."""
     chat = AgentTurn.objects.filter(agent_id=turn.agent_id, session=turn.session, id__lte=turn.pk)
     used = {i for ids in chat.values_list('used_sources', flat=True) for i in ids or ()}
-    return connection_scope.blocked_names(through(turn.agent), used) if used else []
+    return connection_scope.blocked_names(connection_scope.SYSTEM, used) if used else []

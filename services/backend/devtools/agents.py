@@ -199,7 +199,8 @@ def create(user, workspace, data, *, project=None, **extra) -> Agent:
     asked = {'sources': fields.pop('sources')} if 'sources' in fields else {}
     posts = fields.pop('posts_to', [])
     agent = Agent(workspace=workspace, project=project, box=box, created_by=user, **fields, **extra)
-    if asked:  # checked against the default it starts with, never against itself
+    if asked:  # checked against none ticked: a new agent holds only what its maker may tick
+        agent.sources = {'ids': [], 'change': []}
         agent.sources = agents_sources.validate(agent, asked['sources'], user)
     agent.posts_to = agents_posts.validate(agent, posts)
     _saved(agent, None)

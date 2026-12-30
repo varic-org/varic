@@ -4,16 +4,18 @@ A source or a database is open to every member of its workspace, or limited to c
 (`Connection.access`, `ConnectionGrant`). An owner or admin of the workspace decides, and so
 does the member who connected it while they may use it themselves; anyone else who can see
 the row is told only whether they may use it. Every decision is
-`devtools.connection_scope`'s; the routes only carry it.
+`devtools.connection_scope`'s; the routes only carry it. A builder a save leaves without it loses
+it from every agent they built (`agents_sources_loss`), and `dry_run` says who would, first.
 """
 
 from django.db import transaction
 from django.db.models import Q
 from ninja.errors import HttpError
 
+from devtools import agents_sources_loss
 from devtools.api.core_projects import ADMIN_ROLES, admin_of
 from devtools.connection_scope import manageable, may_manage_access, may_use
-from devtools.models import Agent, WorkspaceMembership
+from devtools.models import WorkspaceMembership
 
 from .api_workflow_ns import aw
 from .api_workflow_schemas import ConnectionAccessIn, ConnectionAccessOut
@@ -26,7 +28,6 @@ NOT_YOURS = 'Only a workspace admin or the member who connected it can change wh
 UNKNOWN_ACCESS = 'Access is "everyone" or "restricted".'
 NOT_ACTIVE = '{names} {verb} not an active member of this workspace.'
 NOT_HERE = '{n} of the people sent {verb} not in this workspace.'
-AGENTS_NOT_HERE = '{n} of the agents sent {verb} not in this workspace.'
 #: An id no row can carry is one nobody has: never sent to the database.
 _NO_ID = 2**63
 ACTIVE = WorkspaceMembership.Status.ACTIVE
@@ -65,13 +66,7 @@ def _out(user, connection) -> dict:
         'always': [
             {**_person(m), 'role': m.role} for m in admins.select_related('user').order_by('id')
         ],
-        'agents': [
-            {'agent_id': a.pk, 'name': a.name, 'project_id': a.project_id,
-             'project_deleted': a.project_id is not None and a.project.deleted_at is not None}
-            for a in Agent.objects.filter(connection_grants__connection=connection)
-            .select_related('project').order_by('name', 'id')
-        ],
-    }  # fmt: skip
+    }
 
 
 @router.get('/connections/{conn_id}/access/', response=ConnectionAccessOut)
@@ -92,21 +87,6 @@ def _given(connection, user_ids) -> set:
     return {known[i] for i in user_ids}
 
 
-def _agents_given(connection, agent_ids) -> set:
-    """The agents `agent_ids` name: its workspace's, not in a deleted project, and any already
-    holding it (their project deleted since, they stay until left out). Anyone else is a 400."""
-    here = Agent.objects.filter(workspace_id=connection.workspace_id)
-    # Held until commit, so an agent deleted meanwhile waits and then takes its grant with it.
-    list(here.select_for_update().filter(pk__in=agent_ids).values_list('pk', flat=True))
-    named = Q(project__isnull=True) | Q(project__deleted_at__isnull=True)
-    named |= Q(connection_grants__connection=connection)
-    known = set(here.filter(named).values_list('pk', flat=True))
-    if missing := set(agent_ids) - known:
-        n = len(missing)
-        raise HttpError(400, AGENTS_NOT_HERE.format(n=n, verb='is' if n == 1 else 'are'))
-    return set(agent_ids)
-
-
 def _not_members(members, missing) -> str:
     """Who was refused: by name where they are of this workspace, by count where they are not."""
     here = dict(members.values_list('user_id', 'user__username'))
@@ -122,9 +102,10 @@ def _not_members(members, missing) -> str:
 
 @router.put('/connections/{conn_id}/access/', response=ConnectionAccessOut)
 def set_connection_access(request, conn_id: int, data: ConnectionAccessIn):
-    """Open it to everyone or limit it, and name every member and agent it is given to: each set
-    sent replaces the one before, and one not sent stays. Open to everyone, it keeps no grant. A
-    member who limits a connection they are not an admin of keeps their own use of it."""
+    """Open it to everyone or limit it, and name every member it is given to: the set sent
+    replaces the one before, and left out it stays. Open to everyone, it keeps no grant. A member
+    who limits a connection they are not an admin of keeps their own use of it. `losing`: whose
+    agents lose it (`agents_sources_loss`); a `dry_run` only says so and changes nothing."""
     with transaction.atomic():
         connection = _seen(request, conn_id, lock=True)
         user = request.user
@@ -135,31 +116,29 @@ def set_connection_access(request, conn_id: int, data: ConnectionAccessIn):
         restricted = data.access == Connection.Access.RESTRICTED
         if restricted and connection.access != data.access and (why := refusal(connection)):
             raise HttpError(400, why)
-        members = connection.grants.filter(membership__isnull=False)
-        agents = connection.grants.filter(agent__isnull=False)
+        members = connection.grants.all()
         keep = set(members.values_list('membership_id', flat=True))
-        keep_agents = set(agents.values_list('agent_id', flat=True))
         if data.user_ids is not None:
             keep = _given(connection, data.user_ids)
-        if data.agent_ids is not None:
-            keep_agents = _agents_given(connection, data.agent_ids)
         if not restricted:
-            keep, keep_agents = set(), set()
+            keep = set()
         elif connection.workspace_id not in admin_of(user):
             mine = WorkspaceMembership.objects.filter(
                 workspace_id=connection.workspace_id, user=user, status=ACTIVE
             )
             keep |= set(mine.values_list('pk', flat=True))
+        before = agents_sources_loss.held(connection.workspace_id, connection_ids=[connection.pk])
+        was = connection.access
         connection.access = data.access
         connection.save(update_fields=['access'])
         members.exclude(membership_id__in=keep).delete()
-        agents.exclude(agent_id__in=keep_agents).delete()
         held = set(members.values_list('membership_id', flat=True))
-        held_agents = set(agents.values_list('agent_id', flat=True))
         ConnectionGrant.objects.bulk_create(
             [ConnectionGrant(connection=connection, membership_id=pk, granted_by=user)
              for pk in sorted(keep - held)]
-            + [ConnectionGrant(connection=connection, agent_id=pk, granted_by=user)
-               for pk in sorted(keep_agents - held_agents)]
         )  # fmt: skip
-    return _out(user, connection)
+        losing = agents_sources_loss.settle(before)
+        if data.dry_run:
+            transaction.set_rollback(True)
+            connection.access = was
+    return {**_out(user, connection), 'losing': losing}

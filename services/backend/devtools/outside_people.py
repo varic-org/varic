@@ -46,6 +46,16 @@ def member_for(workspace_id: int, email: str):
     return found[0] if len(found) == 1 else None
 
 
+def find(workspace_id: int, said: dict) -> OutsidePerson | None:
+    """The person recorded for a channel's claim, as it stands; None when none is."""
+    key = {'via': str(said.get('via') or '')[:20], 'ref': str(said.get('ref') or '')[:64]}
+    return (
+        OutsidePerson.objects.filter(workspace_id=workspace_id, **key)
+        .select_related('user')
+        .first()
+    )
+
+
 def record(workspace_id: int, said: dict) -> OutsidePerson | None:
     """Upsert the person a channel names; None when it names no one. An unvouched claim never
     rewrites what a vouched claim said; it does undo a match by email (the channel no longer

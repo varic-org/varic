@@ -115,8 +115,6 @@ class ConnectionRow(Schema):
     access: str = 'everyone'
     can_use: bool = True
     can_manage_access: bool = False
-    #: Limited, and given to an agent too; false on a row this reader may not use.
-    has_agents: bool = False
 
 
 class ConnectionMember(Schema):
@@ -137,11 +135,17 @@ class ConnectionAdmin(Schema):
     role: str
 
 
-class ConnectionAgent(Schema):
-    agent_id: int
+class LosingAgent(Schema):
+    id: int
     name: str
-    project_id: int | None = None
-    project_deleted: bool = False
+
+
+class ConnectionLosing(Schema):
+    """A builder a save leaves without the connection, and their agents that lose it."""
+
+    user_id: int
+    name: str
+    agents: list[LosingAgent]
 
 
 class ConnectionAccessOut(Schema):
@@ -154,16 +158,16 @@ class ConnectionAccessOut(Schema):
     members: list[ConnectionMember] = []
     #: The owners and admins, who use it without a grant; empty for the same reader.
     always: list[ConnectionAdmin] = []
-    #: The agents it is given to, for everyone who talks to them; empty for the same reader.
-    agents: list[ConnectionAgent] = []
+    #: After a save (or a `dry_run`): whose agents lose it, as their builders can't use it now.
+    losing: list[ConnectionLosing] = []
 
 
 class ConnectionAccessIn(Schema):
     access: str
     #: The whole set it is given to, as user ids; left out, the set stays as it is.
     user_ids: list[StrictInt] = None
-    #: The whole set of agents it is given to; left out, that set stays as it is.
-    agent_ids: list[StrictInt] = None
+    #: Change nothing: only say whose agents would lose it (`losing`).
+    dry_run: bool = False
 
 
 class SetEnabledIn(Schema):

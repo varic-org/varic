@@ -42,9 +42,7 @@ def _via(turn, first) -> str:
 
 
 def _person(agent, said: dict) -> OutsidePerson | None:
-    key = {'workspace_id': agent.workspace_id, 'via': str(said.get('via') or '')[:20],
-           'ref': str(said.get('ref') or '')[:64]}  # fmt: skip
-    found = OutsidePerson.objects.filter(**key).select_related('user').first()
+    found = outside_people.find(agent.workspace_id, said)
     return found or outside_people.record(agent.workspace_id, said)
 
 

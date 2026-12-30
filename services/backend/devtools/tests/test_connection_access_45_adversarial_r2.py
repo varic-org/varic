@@ -79,20 +79,18 @@ class JobPromptStoresTheLastReport(_Box):
     """`run_prompt` puts the last report in the next run's PROMPT, which is stored on that turn
     and never hidden; the run is fresh, so nothing carries the report's stamp onto it."""
 
-    def test_a_run_prompt_built_from_a_sentry_report_does_not_outlive_the_agents_access(self):
+    def test_a_run_prompt_built_from_a_sentry_report_does_not_outlive_its_access(self):
         job = AgentTrigger.objects.create(agent=self.row, kind='schedule', config={
             'every': 3600, 'prompt': 'Report checkout', 'session': 40, 'reply_to': {},
         })  # fmt: skip
         AgentTurn.objects.create(agent=self.row, session=40, prompt='Report checkout', trigger=job,
                                  status='done', final_text=SECRET,
                                  used_sources=[self.sentry.pk])  # fmt: skip
-        self.assertIn(
-            SECRET, agents_jobs.told(job.pk)
-        )  # the agent was given Sentry: fed raw, rightly
+        self.assertIn(SECRET, agents_jobs.told(job.pk))  # Sentry is open to everyone: fed raw
         text = agents_jobs.run_prompt(job)  # what the run keeps as its prompt
         run2 = AgentTurn.objects.create(agent=self.row, session=40, prompt=text, trigger=job,
                                         status='done', final_text='Same as before.')  # fmt: skip
-        ConnectionGrant.objects.filter(connection=self.sentry, agent=self.row).delete()
+        Connection.objects.filter(pk=self.sentry.pk).update(access=Connection.Access.RESTRICTED)
         report = AgentTurn.objects.filter(session=40, used_sources=[self.sentry.pk]).get()
         self.assertEqual(self.read(self.other, report)['hidden_by'], ['Sentry'])  # hidden now
         got = self.read(self.other, run2)

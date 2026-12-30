@@ -10,7 +10,7 @@ from unittest import mock
 
 from django.utils import timezone
 
-from agentbuilder.models import ConnectionGrant
+from agentbuilder.models import Connection
 
 from .. import (
     agent_usage,
@@ -24,7 +24,8 @@ from .. import (
 from ..api import agents_turns
 from ..factories import public_dns
 from ..models import Agent, AgentStep, AgentTurn
-from .test_connection_access_agents import _Given, give
+from .test_agents_sources import SourcesCase
+from .test_connection_access import member, restrict
 
 _dns = public_dns()
 setUpModule, tearDownModule = _dns.start, _dns.stop
@@ -32,12 +33,17 @@ setUpModule, tearDownModule = _dns.start, _dns.stop
 SECRET = 'Error rate SECRET-42 in checkout'
 
 
-class _Hiding(_Given):
-    """Sentry and Linear are limited to `granted`; the agent was given Sentry. A turn `granted`
-    sent used Linear, which `other` may not use and the agent was not given."""
+class _Hiding(SourcesCase):
+    """Linear is limited to `granted`; Sentry is open to everyone. A turn `granted` sent used
+    Linear, which `other` may not use."""
 
     def setUp(self):
         super().setUp()
+        ws = self.project.workspace
+        self.granted, self.grant_of = member(ws, 'granted')
+        self.other, _ = member(ws, 'other')
+        restrict(self.linear, self.grant_of)
+        self.row = Agent.objects.get(pk=self.agent['id'])
         self.session = 7
         self.used = self.done(self.linear, SECRET, sent_by=self.granted)
 
@@ -98,7 +104,7 @@ class WhatAViewerIsSent(_Hiding):
         self.assertEqual(card['last_turn']['hidden_by'], ['Linear'])
         self.assertNotIn(SECRET, str(card))
 
-    def test_someone_the_agents_grant_covers_sees_it(self):
+    def test_a_turn_that_used_only_open_sources_shows_to_everyone(self):
         turn = self.done(self.sentry, SECRET)
         self.assertEqual(self.read(self.other, turn)['final_text'], SECRET)
 
@@ -214,16 +220,16 @@ class MemoryWrites(_Hiding):
         self.assertEqual(str(said.exception), hidden_words.not_saved(['Linear']))
         self.assertFalse(Agent.objects.get(pk=self.row.pk).memory)
 
-    def test_one_that_used_only_what_the_agent_was_given_may_save(self):
+    def test_one_that_used_only_open_sources_may_save(self):
         turn = AgentTurn.objects.create(agent=self.row, session=50, prompt='remember it',
                                         sent_by=self.granted, status='running',
                                         used_sources=[self.sentry.pk])  # fmt: skip
         agents_memory.tool(turn, 'memory', dict(self.ADD))
         self.assertIn('Checkout is failing', str(Agent.objects.get(pk=self.row.pk).memory))
 
-    def test_giving_the_agent_the_connection_lets_it_save(self):
-        give(self.linear, self.row.pk)
+    def test_opening_the_connection_to_everyone_lets_it_save(self):
+        Connection.objects.filter(pk=self.linear.pk).update(access=Connection.Access.EVERYONE)
         turn = AgentTurn.objects.create(agent=self.row, session=self.session, prompt='x',
                                         sent_by=self.granted, status='running')  # fmt: skip
         agents_memory.tool(turn, 'memory', dict(self.ADD))
-        self.assertTrue(ConnectionGrant.objects.filter(agent=self.row).count() == 2)
+        self.assertIn('Checkout is failing', str(Agent.objects.get(pk=self.row.pk).memory))

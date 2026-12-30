@@ -22,11 +22,11 @@ URL = '/api/agents/draft/turn/'
 REAL_ROWS = agents_sources.rows
 SOURCES = [
     {'id': '7', 'name': 'Sentry', 'database': False, 'host': 'sentry.io', 'mark': 'sentry',
-     'problem': ''},
+     'problem': '', 'no_access': False},
     {'id': '8', 'name': 'Billing DB', 'database': True, 'host': 'db', 'mark': 'postgres',
-     'problem': ''},
+     'problem': '', 'no_access': False},
     {'id': '9', 'name': 'Old Jira', 'database': False, 'host': 'j', 'mark': 'jira',
-     'problem': 'turned off in Integrations'},
+     'problem': 'turned off in Integrations', 'no_access': False},
 ]  # fmt: skip
 
 

@@ -3,7 +3,7 @@
 // backend's (`GET /api/agents/sources/`).
 //
 // Run: npm test -w apps/frontend  (test/agent_sources.test.mjs)
-import type { AgentSources } from '../../../services/agentsLocalTypes'
+import type { AgentSources, SourceRow } from '../../../services/agentsLocalTypes'
 
 export const EVERY: AgentSources = { ids: null, change: [] }
 
@@ -14,20 +14,25 @@ export const ACCESS: { value: Access; label: string }[] = [
 ]
 
 export const CHANGE_NOTE = 'Every change asks first'
-export const LIMITED_NOTE = 'Limited to chosen people. The agent uses it only when one of them sends the message.'
-export const GIVEN_NOTE = 'Limited to chosen people. This agent can use it for anyone who talks to it.'
-export const THROUGH_NOTE = 'Limited to chosen people. This agent can use it for anyone who talks to it; only chosen people can change its access.'
+export const LIMITED_NOTE = 'Limited to chosen people. The agent uses it only when one of them asks.'
+export const NO_ACCESS_NOTE = 'You don\'t have access to this source.'
 
-/** A row's one quiet line under its name, the first that holds: only the agent lets this person
- *  use it, every change asks first, the agent holds it, only chosen people can use it; '' for
- *  none. (A problem is said louder, in its place.) */
-export const quietLine = (asks: boolean, limited: boolean | undefined, given = false, through = false): string =>
-  (through ? THROUGH_NOTE : asks ? CHANGE_NOTE : !limited ? '' : given ? GIVEN_NOTE : LIMITED_NOTE)
+/** A row's one quiet line under its name, the first that holds: this person can't use it,
+ *  every change asks first, only chosen people can use it; '' for none. (A problem is said
+ *  louder, in its place.) */
+export const quietLine = (asks: boolean, limited: boolean | undefined, noAccess = false): string =>
+  (noAccess ? NO_ACCESS_NOTE : asks ? CHANGE_NOTE : limited ? LIMITED_NOTE : '')
+
+/** Whose access a run nobody asks for (a schedule, a webhook) uses: its builder's, while they
+ *  are a member; else only sources open to everyone. */
+export const builderLine = (builtBy: string | undefined): string =>
+  (builtBy ? `Runs nobody asks for use ${builtBy}'s access.` : 'Runs nobody asks for use only sources open to everyone.')
 /** A database's access, fixed: its queries run in a transaction that is always rolled back. */
 export const DATABASE_ACCESS = 'Read only'
 export const DATABASE_TAG = 'database'
 export const LATER_ON = 'Ticks every source, now and later. New ones start Read only.'
 export const LATER_OFF = 'Only the sources ticked above.'
+export const LATER_LOCKED = 'Only someone who can use every source can turn this on.'
 export const LATER_TURNED_OFF = 'Include sources connected later is off: only the ticked sources.'
 export const READ_NOTE = 'Read only: it runs only the tools a source marks as read-only. A source that marks none needs Read and write, and then each call asks first. A database is always read only.'
 export const WRITE_NOTE = 'Read and write: each change waits for someone to allow it, here or in Slack.'
@@ -47,6 +52,11 @@ export function tick(s: AgentSources, all: string[], id: string, on: boolean): A
   const ids = s.ids ?? all
   return { ...s, ids: on ? [...new Set([...ids, id])] : ids.filter(x => x !== id) }
 }
+
+/** Turning "include later" on would add sources this person can't use: locked for them while
+ *  it is off. Off stays theirs to choose: it keeps every tick, theirs or not. */
+export const laterLocked = (rows: Pick<SourceRow, 'no_access'>[], s: AgentSources): boolean =>
+  s.ids !== null && rows.some(r => r.no_access)
 
 /** On: every source, now and later. Off: exactly the ones ticked now. */
 export const includeLater = (s: AgentSources, all: string[], on: boolean): AgentSources =>

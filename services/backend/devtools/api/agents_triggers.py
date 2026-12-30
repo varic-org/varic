@@ -64,14 +64,19 @@ def test_trigger(request, trigger_id: int, data: dict = Body(default={})):
     if t.kind == 'webhook':
         payload = (data or {}).get('payload') or {}
         prompt = shared_triggers.render(shared_triggers.template(t.config), payload)
-    turn = call(agents_triggers.fire, t, prompt, 'test')
+    turn = call(agents_triggers.fire, t, prompt, 'test', request.user)
     return {'turn_id': turn and turn.id}
 
 
 @router.post('/triggers/{trigger_id}/run/')
 def run_trigger(request, trigger_id: int, data: dict = Body(default={})):
     """Start its run now, its prompt filled from `inputs` (field -> text)."""
-    turn = call(agents_triggers.run_with, _trigger(request, trigger_id), (data or {}).get('inputs'))
+    turn = call(
+        agents_triggers.run_with,
+        _trigger(request, trigger_id),
+        (data or {}).get('inputs'),
+        request.user,
+    )
     return {'turn_id': turn.id}
 
 

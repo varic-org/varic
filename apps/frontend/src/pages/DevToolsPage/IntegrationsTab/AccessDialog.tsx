@@ -11,7 +11,6 @@ import { Person } from '../TeamTab/Person'
 import { COPY, shareButtonId } from './access'
 import type { PersonRow } from './access'
 import { useAccessDialog } from './useAccessDialog'
-import { AccessAgents } from './AccessAgents'
 
 /** Past this many people to pick from, the list gets a search. */
 const SEARCH_PAST = 8
@@ -144,8 +143,6 @@ export function AccessDialog({ row, workspaceId, onClose, onChanged }: AccessDia
                     <Button variant="link" size="sm" onClick={d.retryTeam}>{COPY.retry}</Button>
                   </Flex>
                 )}
-                <AccessAgents name={row.name} items={d.agentList} picked={draft!.agents} loading={d.agentsLoading}
-                  failed={d.agentsFailed} disabled={d.saving} onPick={d.pickAgents} onRetry={d.retryAgents} />
               </>
             )}
 
@@ -154,9 +151,18 @@ export function AccessDialog({ row, workspaceId, onClose, onChanged }: AccessDia
                 <Box color="warning.solid" lineHeight="0" mt="2px" flexShrink={0} aria-hidden="true">
                   <TriangleAlert size={14} />
                 </Box>
-                <Text textStyle="caption" color="fg.default">
-                  {draft?.agents.length ? COPY.warningAgents(row.name) : COPY.warning(row.name)}
-                </Text>
+                <Text textStyle="caption" color="fg.default">{COPY.warning(row.name)}</Text>
+              </Flex>
+            )}
+
+            {d.losing.length > 0 && (
+              <Flex role="alert" gap="8px" mt="12px" px="12px" py="10px" borderRadius="8px" bg="warning.subtle">
+                <Box color="warning.solid" lineHeight="0" mt="2px" flexShrink={0} aria-hidden="true">
+                  <TriangleAlert size={14} />
+                </Box>
+                <Box>
+                  {d.losing.map(line => <Text key={line} textStyle="caption" color="fg.default">{line}</Text>)}
+                </Box>
               </Flex>
             )}
 
@@ -181,7 +187,7 @@ export function AccessDialog({ row, workspaceId, onClose, onChanged }: AccessDia
             <>
               <Button variant="outline" onClick={onClose} disabled={d.saving}>{COPY.cancel}</Button>
               <Button variant="solid" onClick={d.save} loading={d.saving} disabled={loading || d.saving || !d.dirty}>
-                {COPY.save}
+                {d.losing.length ? COPY.saveAnyway : COPY.save}
               </Button>
             </>
           )}

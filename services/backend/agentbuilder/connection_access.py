@@ -76,13 +76,10 @@ def shown(user, connections, rows) -> list[dict]:
     """`rows` (the wire rows of `connections`, in order) as `user` is sent them: each says its
     `kind` and `access`, whether they `can_use` it and `can_manage_access` (never, for a kind
     that cannot be restricted); one they may not use keeps its name, kind and state and loses
-    every other detail. `has_agents`: limited and given to an agent too, for one who may use it."""
-    from .models import ConnectionGrant
+    every other detail."""
+    from devtools.api.core_projects import admin_of
 
     ok = connection_scope.usable_ids(user, [c.pk for c in connections])
-    given = ConnectionGrant.objects.filter(connection_id__in=ok, agent__isnull=False)
-    with_agents = set(given.values_list('connection_id', flat=True))
-    from devtools.api.core_projects import admin_of
 
     admin = admin_of(user)
     out = []
@@ -90,8 +87,7 @@ def shown(user, connections, rows) -> list[dict]:
         of = kind(c)
         manages = bool(of) and connection_scope.may_manage_access(user, c, admin, ok)
         row = {**row, 'kind': of, 'access': c.access, 'can_use': c.pk in ok,
-               'can_manage_access': manages,
-               'has_agents': c.access == c.Access.RESTRICTED and c.pk in with_agents}  # fmt: skip
+               'can_manage_access': manages}  # fmt: skip
         if c.pk not in ok:
             public = row.get('public_config') or {}
             keep = [k for k in SHOWN_CLOSED if k in public and (k != 'hosted' or of == DATABASE)]

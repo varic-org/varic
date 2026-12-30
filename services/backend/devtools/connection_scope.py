@@ -10,15 +10,9 @@ the project's rows. Never another workspace's (CONTRACT.md D3)."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
-
 from django.db.models import F, Q
 
 from .credresolve.store import scope_q
-
-if TYPE_CHECKING:
-    from django.contrib.auth.models import User
 
 
 def _model():
@@ -47,24 +41,9 @@ class _System:
         return 'connection_scope.SYSTEM'
 
 
-#: The actor of a turn with no person behind it (Slack, a schedule, a webhook, an unattended
-#: run). It uses every connection open to everyone and no restricted one.
+#: No person's access: a chat sender who is no member here, or a run nobody asked for whose
+#: agent's builder is gone. It uses every connection open to everyone and no restricted one.
 SYSTEM = _System()
-
-
-@dataclass(frozen=True)
-class ThroughAgent:
-    """Someone talking to an agent, or nobody (`user` None): what the person may use, and what
-    the agent was given for everyone who talks to it."""
-
-    agent_id: int
-    user: User | None = None
-
-
-def through(agent, user=None) -> ThroughAgent:
-    if agent.pk is None:
-        raise ValueError('An unsaved agent holds no connection.')
-    return ThroughAgent(agent.pk, user)
 
 
 def _person(actor):
@@ -73,8 +52,6 @@ def _person(actor):
     from django.contrib.auth import get_user_model
     from django.contrib.auth.models import AnonymousUser
 
-    if isinstance(actor, ThroughAgent):
-        return _person(actor.user or SYSTEM)
     if actor is SYSTEM or isinstance(actor, AnonymousUser):
         return None
     if isinstance(actor, get_user_model()) and actor.pk is not None:
@@ -84,17 +61,8 @@ def _person(actor):
 
 def _access_q(actor) -> Q:
     """Who may use a row, whatever scope it is read in: open to everyone; or restricted, for an
-    active owner or admin of its workspace, an active member of it holding a grant, and anyone
-    talking to an agent of it holding one."""
-    from agentbuilder.models import ConnectionGrant
-
-    q = _person_q(_person(actor))
-    if isinstance(actor, ThroughAgent):
-        given = ConnectionGrant.objects.filter(
-            agent_id=actor.agent_id, agent__workspace_id=F('connection__workspace_id')
-        ).values('connection_id')
-        q |= Q(pk__in=given)
-    return q
+    active owner or admin of its workspace and an active member of it holding a grant."""
+    return _person_q(_person(actor))
 
 
 def _person_q(person) -> Q:
@@ -109,7 +77,6 @@ def _person_q(person) -> Q:
     mine = WorkspaceMembership.objects.filter(user=person, status=WorkspaceMembership.Status.ACTIVE)
     admin = mine.filter(role__in=ADMIN_ROLES).values('workspace_id')
     granted = ConnectionGrant.objects.filter(
-        membership__isnull=False,
         membership__in=mine,
         membership__workspace_id=F('connection__workspace_id'),
     ).values('connection_id')

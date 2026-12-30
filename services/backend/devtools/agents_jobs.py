@@ -206,12 +206,12 @@ def _note(job, args) -> str:
 def _last_said(t: AgentTrigger, turns) -> str | None:
     """The newest finished answer of `turns`, as the job's sender-less run may read it."""
     from .agents_seen import for_model
-    from .connection_scope import through
+    from .connection_scope import SYSTEM
 
     done = turns.filter(status=AgentTurn.Status.DONE).only('id', 'final_text', 'used_sources')
     if (row := done.order_by('-id').first()) is None:
         return None
-    return for_model(through(t.agent), [row]).get(row.id, row.final_text)
+    return for_model(SYSTEM, [row]).get(row.id, row.final_text)
 
 
 def told(job_id) -> str:

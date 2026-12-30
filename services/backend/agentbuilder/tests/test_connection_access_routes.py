@@ -97,7 +97,7 @@ class ReadingAccess(People):
             got = self.read(user, self.db).json()
             self.assertEqual(got, {'access': 'restricted', 'can_use': may, 'refusal': None,
                                    'can_manage_access': False, 'members': [], 'always': [],
-                                   'agents': []})  # fmt: skip
+                                   'losing': []})  # fmt: skip
 
     def test_a_grantee_suspended_since_is_still_listed_as_that(self):
         WorkspaceMembership.objects.filter(user=self.a).update(status=Status.SUSPENDED)

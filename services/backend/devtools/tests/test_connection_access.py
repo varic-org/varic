@@ -17,7 +17,7 @@ from agentbuilder.models import Connection, ConnectionGrant
 from .. import connection_scope
 from ..connection_scope import SYSTEM
 from ..factories import public_dns, vendor_model
-from ..models import AgentTurn, WorkspaceMembership
+from ..models import Agent, AgentTurn, WorkspaceMembership
 from .test_agents_sources import SourcesCase
 from .test_chat_github_source import LUNA, _answer, _Scope
 
@@ -227,11 +227,14 @@ class AnAgentAsksOnlyWhatItsSenderMayUse(SourcesCase):
         self.assertIn('Sentry is not one of your sources', self.call('source_tools', source='Sentry')['error'])  # fmt: skip
         self.assertEqual(self.dialled, [])
 
-    def test_a_turn_nobody_sent_is_refused(self):
+    def test_a_turn_nobody_sent_uses_its_builders_access(self):
+        Agent.objects.filter(pk=self.agent['id']).update(created_by=self.other)
         self.sent_by(None)
         self.assertNotIn('Sentry', self.call('sources')['text'])
         self.assertIn('Sentry is not one of your sources', self.ask()['error'])
         self.assertEqual(self.dialled, [])
+        Agent.objects.filter(pk=self.agent['id']).update(created_by=self.granted)
+        self.assertIn('Sentry search_issues', self.ask()['text'])
 
     def test_a_granted_member_and_the_owner_may_call_it(self):
         for user in (self.granted, self.user):
@@ -246,15 +249,13 @@ class AnAgentAsksOnlyWhatItsSenderMayUse(SourcesCase):
         got = self.call('source_call', source='Linear', tool='search_issues', args={'query': 'x'})
         self.assertIn('Linear search_issues', got['text'])
 
-    def test_the_sources_card_lists_only_what_the_person_may_use(self):
+    def test_the_sources_card_marks_what_the_person_may_not_use(self):
         url = f'/api/agents/sources/?project_id={self.project.id}'
-        for user, names in (
-            (self.other, ['Linear']),
-            (self.granted, ['Sentry', 'Linear']),
-            (self.user, ['Sentry', 'Linear']),
-        ):
+        for user, closed in ((self.other, {'Sentry'}), (self.granted, set()), (self.user, set())):
             self.client.force_login(user)
-            self.assertEqual([r['name'] for r in self.client.get(url).json()], names)
+            rows = self.client.get(url).json()
+            self.assertEqual({r['name'] for r in rows}, {'Sentry', 'Linear'}, user.username)
+            self.assertEqual({r['name'] for r in rows if r['no_access']}, closed, user.username)
 
 
 class SavingAnAgentsSources(SourcesCase):
@@ -309,27 +310,36 @@ class SavingAnAgentsSources(SourcesCase):
         self.assertEqual(self.saves(self.granted, [self.linear.id]).json()['sources'],
                          {'ids': [str(self.linear.id)], 'change': []})  # fmt: skip
 
-    def test_narrowing_every_source_keeps_the_one_the_saver_cannot_see(self):
+    def test_narrowing_every_source_keeps_the_one_the_saver_cannot_use(self):
         self.assertIsNone(self.agent['sources']['ids'])
         r = self.saves(self.other, [self.linear.id])
         self.assertEqual(self.stored()['ids'], sorted(self.both))
-        self.assertEqual(r.json()['sources']['ids'], [str(self.linear.id)])
+        self.assertEqual(r.json()['sources']['ids'], sorted(self.both))
 
-    def test_a_member_is_never_sent_the_id_of_one_they_may_not_use(self):
+    def test_every_member_is_sent_the_whole_setting_to_show_it_locked(self):
         self.saves(self.granted, self.both, [self.sentry.id])
-        hidden = str(self.sentry.id)
-        full = {'ids': sorted(self.both), 'change': [hidden]}
+        full = {'ids': sorted(self.both), 'change': [str(self.sentry.id)]}
         url = f'/api/agents/{self.agent["id"]}/'
-        for user, want in ((self.granted, full), (self.user, full),
-                           (self.other, {'ids': [str(self.linear.id)], 'change': []})):  # fmt: skip
+        for user in (self.granted, self.user, self.other):
             self.client.force_login(user)
-            self.assertEqual(self.client.get(url).json()['sources'], want, user.username)
+            self.assertEqual(self.client.get(url).json()['sources'], full, user.username)
             listed = self.client.get(f'/api/agents/?workspace_id={self.project.workspace_id}')
             mine = next(a for a in listed.json() if a['id'] == self.agent['id'])
-            self.assertEqual(mine['sources'], want, user.username)
-        saved = self.saves(self.other, [self.linear.id]).json()['sources']
-        self.assertNotIn(hidden, saved['ids'] + saved['change'])
+            self.assertEqual(mine['sources'], full, user.username)
+        self.assertEqual(self.saves(self.other, [self.linear.id]).json()['sources'], full)
         self.assertEqual(self.stored(), full)
+
+    def test_a_member_who_cannot_use_it_cannot_untick_it_either(self):
+        self.saves(self.granted, self.both, [self.sentry.id])
+        for ids in ([self.linear.id], []):
+            self.saves(self.other, ids)
+            self.assertIn(str(self.sentry.id), self.stored()['ids'], ids)
+            self.assertEqual(self.stored()['change'], [str(self.sentry.id)], ids)
+
+    def test_sending_back_a_tick_they_cannot_use_is_no_change(self):
+        r = self.saves(self.other, self.both)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(self.stored()['ids'], sorted(self.both))
 
     def test_the_sources_card_says_which_rows_are_limited(self):
         url = f'/api/agents/sources/?project_id={self.project.id}'
@@ -338,7 +348,7 @@ class SavingAnAgentsSources(SourcesCase):
         self.assertEqual((rows['Sentry'], rows['Linear']), (True, False))
         self.client.force_login(self.other)
         rows = {r['name']: r['limited'] for r in self.client.get(url).json()}
-        self.assertEqual(rows, {'Linear': False})
+        self.assertEqual(rows, {'Sentry': True, 'Linear': False})
 
     def test_listing_agents_reads_what_the_viewer_may_use_once(self):
         from django.db import connection

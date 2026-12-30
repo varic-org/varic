@@ -121,8 +121,6 @@ export interface Connection {
   access?: 'everyone' | 'restricted'
   can_use?: boolean
   can_manage_access?: boolean
-  /** Limited, and at least one agent holds it. */
-  has_agents?: boolean
 }
 
 export interface ConnectionAccessMember {
@@ -140,17 +138,15 @@ export interface ConnectionAccessAdmin {
   role: string
 }
 
-/** An agent that holds it: anyone who talks to the agent can get answers through it. */
-export interface ConnectionAccessAgent {
-  agent_id: number
+/** A builder a save leaves without the connection, and their agents that lose it. */
+export interface ConnectionLosing {
+  user_id: number
   name: string
-  project_id: number | null
-  /** Its project was deleted: kept while held, never added again. */
-  project_deleted: boolean
+  agents: { id: number; name: string }[]
 }
 
-/** `GET`/`PUT /connections/{id}/access/`. `refusal`, `members`, `always` and `agents` are
- *  filled only for someone who decides. */
+/** `GET`/`PUT /connections/{id}/access/`. `refusal`, `members` and `always` are filled only for
+ *  someone who decides; `losing` only on a PUT's answer. */
 export interface ConnectionAccess {
   access: 'everyone' | 'restricted'
   can_use: boolean
@@ -158,15 +154,15 @@ export interface ConnectionAccess {
   refusal: string | null
   members: ConnectionAccessMember[]
   always: ConnectionAccessAdmin[]
-  agents: ConnectionAccessAgent[]
+  losing?: ConnectionLosing[]
 }
 
 export interface ConnectionAccessIn {
   access: 'everyone' | 'restricted'
   /** The whole set; left out, the set stays as it is. */
   user_ids?: number[]
-  /** The whole set of agents; left out, it stays as it is. */
-  agent_ids?: number[]
+  /** Change nothing: only say whose agents would lose it (`losing`). */
+  dry_run?: boolean
 }
 
 export interface ConnectionIn {

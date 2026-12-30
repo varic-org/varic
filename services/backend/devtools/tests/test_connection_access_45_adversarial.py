@@ -106,8 +106,8 @@ class JobsCarryItOut(_Box):
                                  trigger=t, status='done', final_text=SECRET,
                                  used_sources=[self.linear.pk])  # fmt: skip
         prompt = agents_jobs.run_prompt(t)
-        # The run is sender-less (through(agent)): it may not use Linear, and its prompt is
-        # shown, unmasked, to every member who opens the chat.
+        # Its prompt is read as no person's (SYSTEM), which may not use Linear: it is shown,
+        # unmasked, to every member who opens the chat.
         self.assertNotIn(SECRET, prompt or '')
 
 

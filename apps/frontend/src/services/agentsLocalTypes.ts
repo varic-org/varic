@@ -7,12 +7,10 @@ export interface AgentSources { ids: string[] | null; change: string[] }
  *  can't be asked now, in the resolver's words ('' when it can). */
 export interface SourceRow {
   id: string; name: string; host: string; problem: string; database: boolean; mark?: string
-  /** Only chosen people may use it (this person is one). Absent from an older server. */
+  /** Only chosen people may use it. Absent from an older server. */
   limited?: boolean
-  /** This agent holds it: it can use it for anyone who talks to it. */
-  agent_given?: boolean
-  /** This person may not use it; it is listed because this agent holds it. */
-  through_agent?: boolean
+  /** This person may not use it: shown by name and logo only, and they can't tick it. */
+  no_access?: boolean
 }
 
 export interface AgentInput {
@@ -93,6 +91,9 @@ export interface LocalAgent extends AgentInput {
   waiting?: number
   template: string
   template_version: number | null
+  /** Whose access a run nobody asks for uses: its builder's name while they are an active member,
+   *  else '' (only sources open to everyone). */
+  built_by?: string
 }
 
 /** `chat`: Slack or Teams, either one; `slack`/`teams`: a trigger names a channel of that app. */

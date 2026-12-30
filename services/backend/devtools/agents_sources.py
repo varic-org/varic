@@ -32,8 +32,8 @@ from integrations.database import chat_tool as chat_db
 from integrations.hosted import hosted_for
 from llm_core.sources.facts import SPLIT
 
-from . import chat_sources, local_box
-from .connection_scope import through, usable, usable_ids, visible
+from . import chat_sources, local_box, outside_people
+from .connection_scope import SYSTEM, usable, visible
 
 UNKNOWN = 'These are not sources of this agent’s {place}: {ids}. Pick from its connected sources.'
 SHAPE = 'Sources are {ids: null or a list of connection ids, change: a list of connection ids}.'
@@ -42,17 +42,41 @@ OFF = 'turned off in Integrations'
 HONEST = 'When a source can’t be asked, say which one and why, in its reason’s words.'
 
 
+#: Where a person asks from a chat app: a run from there is its sender's, never its builder's.
+CHATS = frozenset({'slack', 'teams'})
+
+
+def run_as(turn) -> tuple:
+    """`(actor, asked)`: whose access a turn runs with, and whether a person asked for it. The
+    member who sent it in the app; else, from a chat app, the member its sender is linked to
+    (this message vouched for, the person vouched, and active here), or no person's (SYSTEM); else -- nobody asked: a schedule, a
+    webhook or GitHub event naming someone or not -- its agent's builder while they are an
+    active member here, or SYSTEM."""
+    if turn.sent_by is not None:
+        return turn.sent_by, True
+    agent = turn.agent
+    events = list(turn.events.order_by('-id').values_list('source', 'payload'))
+    if any(source in CHATS for source, _ in events):
+        said = next((p['invoker'] for _, p in events if p.get('invoker')), None)
+        person = said and said.get('vouched') and outside_people.find(agent.workspace_id, said)
+        linked = person.user_id if person and person.vouched else None
+        return _active(agent, linked), True
+    return _active(agent, agent.created_by_id), False
+
+
 def actor_of(turn):
-    """Whose access a turn runs with: the person who sent it, else nobody's, with what its agent
-    was given for everyone who talks to it."""
-    return through(turn.agent, turn.sent_by)
+    return run_as(turn)[0]
 
 
-def _given(agent) -> set[int]:
-    """The connections given to `agent` itself."""
-    if agent is None or agent.pk is None:
-        return set()
-    return {g.connection_id for g in agent.connection_grants.all()}  # prefetched in a list
+def _active(agent, user_id):
+    """The user, while an active member of the agent's workspace; else SYSTEM."""
+    from .models import WorkspaceMembership
+
+    found = WorkspaceMembership.objects.filter(
+        workspace_id=agent.workspace_id, user_id=user_id, user__is_active=True,
+        status=WorkspaceMembership.Status.ACTIVE,
+    ).select_related('user').first() if user_id else None  # fmt: skip
+    return found.user if found else SYSTEM
 
 
 def source_rows(project, workspace, actor) -> list[dict]:
@@ -66,7 +90,7 @@ def _place_rows(project, workspace) -> list[dict]:
     found = visible(project, workspace).order_by('id')
     return [
         r
-        for r in found.values('id', 'integration', 'public_config')
+        for r in found.values('id', 'name', 'integration', 'public_config')
         if r['integration'] == 'database' or is_source(r)
     ]
 
@@ -76,34 +100,34 @@ def _database_ids(rows) -> set[str]:
     return {str(r['id']) for r in rows if r.get('integration') == 'database'}
 
 
-def rows(project, workspace, viewer, agent=None) -> list[dict]:
-    """The sources `viewer` may tick for an agent there (`agent`, an existing one): `{id, name,
-    host, mark, problem, database, limited, agent_given, through_agent}`, `problem` the reason
-    the resolver gives for not offering it ('' when it would), `mark` its logo's id, `limited`
-    whether only chosen people may use it, `agent_given` whether the agent was given it, and
-    `through_agent` whether `viewer` may use it only through the agent."""
+def rows(project, workspace, viewer) -> list[dict]:
+    """The sources of an agent there as `viewer` sees them on its Sources card: `{id, name, host,
+    mark, problem, database, limited, no_access}`, `problem` the reason the resolver gives for not
+    offering it ('' when it would), `mark` its logo's id, `limited` whether only chosen people may
+    use it. One `viewer` may not use is `no_access`, with its name and logo only: no secret is
+    read for it and they may not tick it (`validate`)."""
     mode, private_ok = local_box.plane(), local_box.on_this_computer()
-    actor = viewer if agent is None else through(agent, viewer)
-    marked = chat_sources.departed(source_rows(project, workspace, actor))
-    given = _given(agent)
-    theirs = usable_ids(viewer, [r['id'] for r in marked]) if given else None
-    for r in marked:
-        r['agent_given'] = r['id'] in given
-        r['through_agent'] = theirs is not None and r['id'] not in theirs
+    marked = chat_sources.departed(source_rows(project, workspace, viewer))
     databases = _database_ids(marked)
     closed = visible(project, workspace).filter(access='restricted').values_list('id', flat=True)
     limited = set(closed)
-    return [
+    mine = [
         {'id': str(r['id']), 'name': r['name'], 'database': True, 'mark': _mark(r),
          'problem': '' if r.get('enabled', True) else OFF, 'limited': r['id'] in limited,
-         'host': str((r['public_config'] or {}).get('host') or ''),
-         'agent_given': r['agent_given'], 'through_agent': r['through_agent']}
+         'host': str((r['public_config'] or {}).get('host') or ''), 'no_access': False}
         if str(r['id']) in databases else
         {'id': str(r['id']), 'name': r['name'], 'database': False, 'host': _host(r),
          'mark': _mark(r), 'problem': _problem(r, mode, private_ok), 'limited': r['id'] in limited,
-         'agent_given': r['agent_given'], 'through_agent': r['through_agent']}
+         'no_access': False}
         for r in marked
     ]  # fmt: skip
+    have = {r['id'] for r in mine}
+    theirs = [
+        {'id': str(r['id']), 'name': r['name'], 'database': r['integration'] == 'database',
+         'mark': _mark(r), 'problem': '', 'limited': True, 'host': '', 'no_access': True}
+        for r in _place_rows(project, workspace) if str(r['id']) not in have
+    ]  # fmt: skip
+    return mine + theirs
 
 
 def _host(row) -> str:
@@ -151,17 +175,17 @@ def kept(agent) -> dict:
 
 
 def shown(agent, viewer, seen=None) -> dict:
-    """Its setting as `viewer` is sent it: a connection they may not use is left out. It stays
-    stored (`validate` keeps it through their save). `seen`: a dict a caller with many agents
-    passes. What its agent was given counts as theirs: they could ask the agent for it."""
+    """Its setting as any member is sent it: every tick of a connection still in its place, one
+    `viewer` may not use included, so their card shows it ticked and locked (`validate` keeps
+    them from changing it). `seen`: a dict a caller with many agents passes."""
     ids, change = _setting(agent)
     if not ids and not change:
         return agent.sources
     seen, place = ({} if seen is None else seen), (agent.project_id, agent.workspace_id)
     if place not in seen:
-        theirs = usable(viewer, agent.project, agent.workspace).values_list('id', flat=True)
-        seen[place] = {str(i) for i in theirs}
-    return _stored(ids, change, seen[place] | {str(i) for i in _given(agent)})
+        there = visible(agent.project, agent.workspace).values_list('id', flat=True)
+        seen[place] = {str(i) for i in there}
+    return _stored(ids, change, seen[place])
 
 
 def _ids(value) -> set[str]:
@@ -176,7 +200,7 @@ def validate(agent, value, saver) -> dict:
     """The setting `saver` saves. An id new to this agent must be a source of its place that
     `saver` may use, else a 400; one it had whose connection is gone is dropped, so a stale save
     still saves; and one it had that `saver` may not use stays as it was, whatever they sent.
-    Ticking a source the agent was given needs no more of `saver`; Read and write still does."""
+    "Every source" (`ids` None) from someone who may not use them all is the list of theirs."""
     if not isinstance(value, dict) or set(value) - {'ids', 'change'}:
         raise ValueError(SHAPE)
     ids, change = value.get('ids'), value.get('change', [])
@@ -187,14 +211,15 @@ def validate(agent, value, saver) -> dict:
     loaded = _place_rows(agent.project, agent.workspace)
     there = _there(loaded)
     own = there & _usable(saver, agent)
-    asks = own | (there & _usable(through(agent, saver), agent)) if agent.pk else own
-    new = ({*(ids or ())} - asks - (had or set())) | (change - own - had_change)
+    new = ({*(ids or ())} - own - (there if had is None else had)) | (change - own - had_change)
     if new:
         place = 'project' if agent.project_id else 'workspace'
         raise ValueError(UNKNOWN.format(place=place, ids=', '.join(sorted(new))))
-    hidden, closed = there - asks, there - own
+    closed = there - own
+    if ids is None and had is not None and closed:  # "every source" would add what they can't use
+        ids = own
     if ids is not None:
-        ids = (ids - hidden) | (hidden if had is None else had & hidden)
+        ids = (ids - closed) | (closed if had is None else had & closed)
     change = (change - closed) | (had_change & closed)
     return _stored(ids, change - _database_ids(loaded), there)
 

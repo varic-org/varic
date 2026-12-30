@@ -1,5 +1,5 @@
-"""DB-GATED: an agent knows a source exists that whoever asked may not use, and nothing more. It
-is told only the source's kind and who to ask; the row is never read, listed, offered or dialled
+"""DB-GATED: an agent knows a source exists that its run may not use (whoever asked, or its
+builder when nobody did), and nothing more. It is told only the source's kind and who to ask; the row is never read, listed, offered or dialled
 for them, and naming it is refused exactly as a name that is no source at all.
 
 Run:
@@ -11,12 +11,12 @@ from unittest import mock
 
 from django.contrib.auth.models import User
 
-from agentbuilder.models import Connection, ConnectionGrant
+from agentbuilder.models import Connection
 from devtools import agents_sources, agents_sources_withheld
-from devtools.connection_scope import SYSTEM
-from devtools.models import Agent, WorkspaceMembership
+from devtools.models import Agent, AgentEvent, WorkspaceMembership
 
 from .test_agents_sources import SourcesCase, _dns
+from .test_asker_access import turn_of
 from .test_connection_access import member, restrict
 
 setUpModule, tearDownModule = _dns.start, _dns.stop
@@ -68,15 +68,31 @@ class WhatTheAgentIsTold(WithheldCase):
             self.assertNotIn(detail, whole)
 
     def test_nothing_is_said_to_someone_who_may_use_them(self):
-        ConnectionGrant.objects.create(connection=self.payroll, agent=self.agent_row())
-        ConnectionGrant.objects.create(connection=self.errors, agent=self.agent_row())
         admin, _ = member(self.ws, 'admin', role=Role.ADMIN)
-        for user in (self.granted, self.user, admin, self.other):
+        for user in (self.granted, self.user, admin):
             self.assertEqual(self.line(user), '', user.username)
 
-    def test_a_turn_nobody_sent_is_told_too(self):
-        self.assertIn('a database, Sentry', self.line(SYSTEM))
-        self.assertIn('a database, Sentry', self.line(None))
+    def unasked(self):
+        return agents_sources_withheld.line(turn_of(self.agent_row(), AgentEvent.Source.SCHEDULE))
+
+    def test_a_run_nobody_asked_for_names_its_builder_not_an_asker(self):
+        User.objects.filter(pk=self.other.pk).update(first_name='Otto', last_name='Lee')
+        Agent.objects.filter(pk=self.agent['id']).update(created_by=self.other)
+        self.assertEqual(self.unasked(), agents_sources_withheld.BUILDER.format(
+            kinds='a database, Sentry', who='Vera Kumar (admin)', builder='Otto Lee'))  # fmt: skip
+        self.assertNotIn('whoever asked', self.unasked())
+        User.objects.filter(pk=self.other.pk).update(first_name='', last_name='')
+        self.assertIn('the person who built you', self.unasked())
+        self.assertNotIn('other', self.unasked())
+
+    def test_a_run_whose_builder_is_gone_says_nobody_asked(self):
+        Agent.objects.filter(pk=self.agent['id']).update(created_by=None)
+        self.assertEqual(self.unasked(), agents_sources_withheld.NOBODY.format(
+            kinds='a database, Sentry', who='Vera Kumar (admin)'))  # fmt: skip
+
+    def test_a_run_its_builder_may_use_everything_for_says_nothing(self):
+        Agent.objects.filter(pk=self.agent['id']).update(created_by=self.granted)
+        self.assertEqual(self.unasked(), '')
 
     def test_one_turned_off_or_not_ticked_is_not_mentioned(self):
         Connection.objects.filter(pk=self.payroll.pk).update(enabled=False)

@@ -124,7 +124,7 @@ def live(ctx, form: dict, chat: str, actor) -> Live:
             repos = [r['full_name'] for r in agents_github.listed(ctx)['repos']][:MOST_REPOS]
         except ValueError as exc:
             note = str(exc)
-    rows = agents_sources.rows(ctx.project, ctx.workspace, actor)
+    rows = [r for r in agents_sources.rows(ctx.project, ctx.workspace, actor) if not r['no_access']]
     names, any_tracker = _trackers(ctx, rows)
     rows = rows[:MOST_SOURCES]
     return Live(

@@ -7,22 +7,35 @@ from __future__ import annotations
 from credentials_core.sources import hosted_id, is_source
 from integrations.mcp import preset_for
 
-from .agents_sources import actor_of
-from .connection_scope import withheld, workspace_of
+from .agents_sources import run_as
+from .connection_scope import SYSTEM, withheld, workspace_of
 
 WITHHELD = (
     'Some sources exist that whoever asked can’t use: {kinds}. Only if answering needs one, say '
     'you couldn’t check it because they don’t have access to it, and that they can ask {who}. '
     'Otherwise don’t mention them.'
 )
+BUILDER = (
+    'Some sources exist that this run can’t use, because nobody asked for it and it uses the access '
+    'of {builder}, who built you: {kinds}. Only if the work needs one, say you couldn’t check it '
+    'because {builder} doesn’t have access to it, and that {who} can give it. Otherwise don’t '
+    'mention them.'
+)
+NOBODY = (
+    'Some sources exist that this run can’t use, because nobody asked for it and only chosen '
+    'people may use them: {kinds}. Only if the work needs one, say you couldn’t check it, and that '
+    '{who} can help. Otherwise don’t mention them.'
+)
+A_BUILDER = 'the person who built you'
 DATABASE, SERVER, ANY_ADMIN = 'a database', 'an MCP server', 'a workspace admin'
 
 
 def line(turn) -> str:
-    """'' when every source it is ticked for is theirs to use."""
+    """'' when every source it is ticked for is its run's to use (`agents_sources.run_as`)."""
     agent = turn.agent
     ids = agent.sources['ids']
-    found = withheld(actor_of(turn), agent.project, agent.workspace).filter(enabled=True)
+    actor, asked = run_as(turn)
+    found = withheld(actor, agent.project, agent.workspace).filter(enabled=True)
     kinds = {
         _kind(r)
         for r in found.values('id', 'integration', 'public_config')
@@ -31,7 +44,14 @@ def line(turn) -> str:
     if not kinds:
         return ''
     said = ', '.join(sorted(kinds, key=str.casefold))
-    return WITHHELD.format(kinds=said, who=who_to_ask(workspace_of(agent.project, agent.workspace)))
+    who = who_to_ask(workspace_of(agent.project, agent.workspace))
+    if asked:
+        return WITHHELD.format(kinds=said, who=who)
+    if actor is SYSTEM:
+        return NOBODY.format(kinds=said, who=who)
+    # Only a set name: a username is often the email, which must not reach a channel.
+    builder = actor.get_full_name().strip() or A_BUILDER
+    return BUILDER.format(kinds=said, who=who, builder=builder)
 
 
 def _kind(row) -> str:

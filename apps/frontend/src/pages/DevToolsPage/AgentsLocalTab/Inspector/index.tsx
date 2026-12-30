@@ -15,7 +15,7 @@ import { modelIdLabel } from '../../../../components/ModelPicker/gateway'
 import { hasSaved, prefilled, writeSaved } from '../AiCreate/saved'
 import type { Setup } from '../AgentSetup'
 import { AgentSources } from '../AgentSources'
-import { sourcesHref } from '../sourceAccess'
+import { builderLine, sourcesHref } from '../sourceAccess'
 import { agentScope } from '../agentScope'
 import { CanTouch } from './CanTouch'
 import { ModelSection } from './ModelSection'
@@ -120,6 +120,7 @@ export function Inspector({ agent: saved, triggers, agents, failed, onTriggersCh
       untouched={triggers !== null && !mine.length && !agent.last_turn && !agent.working} />
     <Section title="Sources" aside={sourcesLine(agent.sources)}>
       <Text px="8px" {...SMALL}>What it can ask while it works. Read only unless you say so.</Text>
+      {!isNew && <Text px="8px" {...SMALL}>{builderLine(agent.built_by)}</Text>}
       <Box mx="-16px"><AgentSources scope={agentScope(agent)} agentId={agent.id} value={agent.sources} disabled={false} onChange={sources => void save({ sources })} /></Box>
       <Button alignSelf="flex-start" variant="link" size="sm" fontSize="12.5px" ml="8px" onClick={() => navigate(sourcesHref())}>Manage sources ›</Button>
     </Section>

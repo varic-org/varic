@@ -173,12 +173,12 @@ def new_url(t: AgentTrigger) -> dict:
     return {'url': hook_url(t, token)}
 
 
-def fire(t: AgentTrigger, prompt: str = '', origin: str = '') -> AgentTurn | None:
-    """Fire `t` now, as a person pressing Test: a webhook as if called with `prompt`, any other
-    kind as if it came due. -> its turn, once its run has started."""
+def fire(t: AgentTrigger, prompt: str = '', origin: str = '', by=None) -> AgentTurn | None:
+    """Fire `t` now, as `by` pressing Test: a webhook as if called with `prompt`, any other kind
+    as if it came due. The run is `by`'s, with their access. -> its turn, once it has started."""
     if t.kind == 'webhook':
-        return _hook(t, '', prompt, origin).turn
-    e = inbox.post(Source.SCHEDULE, trigger=t, payload={'origin': origin} if origin else {})
+        return _hook(t, '', prompt, origin, by=by).turn
+    e = inbox.post(Source.SCHEDULE, trigger=t, payload={'origin': origin} if origin else {}, by=by)
     inbox.resolve(e)
     e.refresh_from_db()
     if e.status in (AgentEvent.Status.DROPPED, AgentEvent.Status.FAILED):
@@ -186,9 +186,9 @@ def fire(t: AgentTrigger, prompt: str = '', origin: str = '') -> AgentTurn | Non
     return e.turn
 
 
-def run_with(t: AgentTrigger, inputs) -> AgentTurn:
-    """A person starts a webhook trigger's run by hand: its prompt filled from `inputs`
-    (field -> text), on or paused, past its filter."""
+def run_with(t: AgentTrigger, inputs, by=None) -> AgentTurn:
+    """`by` starts a webhook trigger's run by hand, with their access: its prompt filled from
+    `inputs` (field -> text), on or paused, past its filter."""
     wanted = shared.fields(shared.template(t.config)) if t.kind == 'webhook' else []
     if not wanted:
         raise ValueError('This trigger’s prompt takes no inputs.')
@@ -202,15 +202,15 @@ def run_with(t: AgentTrigger, inputs) -> AgentTurn:
     if why := agents.refusal(t.agent, agents.resolve(t.agent, {}), unattended=True):
         raise why
     prompt = shared.render(shared.template(t.config), shared.filled(given))
-    return _hook(t, '', prompt, f'Run with {", ".join(given.values())}').turn
+    return _hook(t, '', prompt, f'Run with {", ".join(given.values())}', by=by).turn
 
 
-def _hook(t, delivery, prompt, origin='webhook', invoker=None):
+def _hook(t, delivery, prompt, origin='webhook', invoker=None, by=None):
     AgentTrigger.objects.filter(pk=t.pk).update(last_fired_at=timezone.now())
     if invoker:
         outside_people.record(t.agent.workspace_id, invoker)
     return inbox.post(Source.WEBHOOK, key=keys.webhook(t.pk, delivery), agent=t.agent, trigger=t,
-                      payload={'invoker': invoker} if invoker else None,
+                      by=by, payload={'invoker': invoker} if invoker else None,
                       text=prompt or t.config.get('prompt') or 'Do your job.',
                       origin=origin[: shared.MAX_ORIGIN], approvals=t.config.get('approvals', ''))  # fmt: skip
 
