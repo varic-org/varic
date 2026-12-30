@@ -159,7 +159,11 @@ export interface Workspace {
   is_active: boolean
   /** The model this workspace's pickers open on, and its projects' with none of their own; '' when none. */
   model: string
+  /** Who agents answer when asked from Slack or Teams. */
+  outside_access: OutsideAccess
 }
+
+export type OutsideAccess = 'anyone' | 'members'
 
 // Someone who asked an agent from outside Varic (a Slack or Teams user, a GitHub login, a
 // webhook caller), as GET /workspaces/{id}/outside-people/ lists them. Admin only.
@@ -272,6 +276,8 @@ export interface WorkspaceRoster {
   // blocking someone.
   requests: WorkspaceMember[]
   invitations: WorkspaceInvitation[]
+  /** Admins only: chat apps ('slack', 'teams') whose connection can't give people's emails; [] when none. */
+  outside_email_gaps: string[]
 }
 
 /**

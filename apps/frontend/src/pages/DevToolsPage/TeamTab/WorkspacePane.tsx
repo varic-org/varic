@@ -1,33 +1,49 @@
 import { useState } from 'react'
-import { Box, Button, Checkbox, Field, Flex, Heading, Input, Text } from '@varic/ui'
+import { Box, Button, Checkbox, Field, Flex, Heading, Input, Radio, Stack, Text } from '@varic/ui'
+import { TriangleAlert } from '@varic/ui/icons'
 import { SettingsCard } from './TeamsPane'
 import { extractError } from '../../../utils/apiError'
 import type { WorkspaceRoster } from './TeamsPane'
 import { InfoRow } from './InfoRow'
 import { devtoolsService } from '../../../services'
-import type { Workspace } from '../../../services/devtoolsService'
+import type { OutsideAccess, Workspace } from '../../../services/devtoolsService'
+import { emailGapLines } from '../../../utils/outsidePeople'
 import { WORKSPACES_CHANGED } from '../../../utils/activeWorkspace'
 
-function WorkspacePane({ workspace, roster, onSaved }: {
+const OUTSIDE_OPTIONS: { value: OutsideAccess; title: string; help: string }[] = [
+  { value: 'anyone', title: 'Anyone who can reach the agent', help: 'People without a Varic account still get answers.' },
+  { value: 'members', title: 'Only Varic members', help: 'Others are told to ask an admin for an invite.' },
+]
+
+export type WorkspacePart = 'identity' | 'privacy'
+
+/** Workspace (name, slug) and Privacy (discovery, outside Varic) — one form, two rail
+ *  items. Each part saves only its own fields. */
+function WorkspacePane({ workspace, roster, onSaved, part }: {
   workspace: Workspace
   roster: WorkspaceRoster
   onSaved: () => Promise<unknown>
+  part: WorkspacePart
 }) {
   const [name, setName] = useState(workspace.name)
   const [discoverable, setDiscoverable] = useState(workspace.discoverable)
+  const [outsideAccess, setOutsideAccess] = useState<OutsideAccess>(workspace.outside_access)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
 
   const trimmed = name.trim()
-  const dirty = trimmed !== workspace.name || discoverable !== workspace.discoverable
+  const dirty = part === 'identity'
+    ? trimmed !== workspace.name
+    : discoverable !== workspace.discoverable || outsideAccess !== workspace.outside_access
   const canSave = roster.is_admin && dirty && !!trimmed && !saving
+  const changes = part === 'identity' ? { name: trimmed } : { discoverable, outside_access: outsideAccess }
 
   const save = () => {
     setSaving(true)
     setError(null)
     setSaved(false)
-    devtoolsService.patchWorkspace(workspace.id, { name: trimmed, discoverable })
+    devtoolsService.patchWorkspace(workspace.id, changes)
       // Refetch rather than trust the PATCH response: the workspace name is also the
       // rail's group heading and the switcher's label, so a rename that only updated this
       // pane would leave them naming the old workspace.
@@ -38,9 +54,11 @@ function WorkspacePane({ workspace, roster, onSaved }: {
 
   return (
     <Box>
-      <Heading level={2} mb="4px">Workspace</Heading>
+      <Heading level={2} mb="4px">{part === 'identity' ? 'Workspace' : 'Privacy'}</Heading>
       <Text textStyle="bodySmall" color="fg.muted" mb="20px">
-        How {workspace.name} identifies itself, and whether strangers can find it.
+        {part === 'identity'
+          ? `How ${workspace.name} identifies itself.`
+          : `Who can find ${workspace.name}, and who agents answer outside Varic.`}
       </Text>
 
       {error && (
@@ -49,7 +67,7 @@ function WorkspacePane({ workspace, roster, onSaved }: {
         </Text>
       )}
 
-      <SettingsCard title="Identity">
+      {part === 'identity' && <SettingsCard title="Identity">
         {roster.is_admin ? (
           <Field label="Name" helperText="Shown in the switcher, on invitations, and in email.">
             <Input
@@ -72,8 +90,9 @@ function WorkspacePane({ workspace, roster, onSaved }: {
             would silently break them.
           </Text>
         </Box>
-      </SettingsCard>
+      </SettingsCard>}
 
+      {part === 'privacy' && <>
       <SettingsCard title="Discovery">
         <Checkbox
           checked={discoverable}
@@ -88,6 +107,44 @@ function WorkspacePane({ workspace, roster, onSaved }: {
           discovery at all.
         </Text>
       </SettingsCard>
+
+      <SettingsCard title="Outside Varic">
+        <Text textStyle="caption" color="fg.muted" mb="12px">
+          Who agents answer when someone asks from Slack or Teams.
+        </Text>
+        <Stack gap="12px">
+          {OUTSIDE_OPTIONS.map(o => (
+            <Radio
+              key={o.value}
+              name="outside-access"
+              value={o.value}
+              checked={outsideAccess === o.value}
+              disabled={!roster.is_admin || saving}
+              onChange={() => setOutsideAccess(o.value)}
+              aria-describedby={`outside-access-${o.value}-help`}
+              label={
+                <Box>
+                  <Text textStyle="bodySmall">{o.title}</Text>
+                  <Text id={`outside-access-${o.value}-help`} textStyle="caption" color="fg.muted">
+                    {o.help}
+                  </Text>
+                </Box>
+              }
+            />
+          ))}
+        </Stack>
+        <Box role="status">
+          {emailGapLines(outsideAccess, roster.outside_email_gaps).map(line => (
+            <Flex key={line} gap="6px" mt="12px" color="warning.solid">
+              <Box as="span" display="flex" mt="3px" flexShrink="0" aria-hidden="true">
+                <TriangleAlert size={14} />
+              </Box>
+              <Text textStyle="bodySmall" color="warning.solid">{line}</Text>
+            </Flex>
+          ))}
+        </Box>
+      </SettingsCard>
+      </>}
 
       {roster.is_admin ? (
         <Flex align="center" gap="12px">

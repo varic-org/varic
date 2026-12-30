@@ -175,7 +175,7 @@ def workspace_roster(request, workspace_id: int):
     are three views of the same question ("who is in Acme, and who is trying to be"),
     and three round-trips would let the tab counts disagree with each other.
     """
-    from .. import mailer
+    from .. import mailer, outside_access
 
     me = _workspace_member_or_403(request, workspace_id)
     ws = me.workspace
@@ -201,6 +201,7 @@ def workspace_roster(request, workspace_id: int):
                 'created_by'
             )
         ],
+        outside_email_gaps=outside_access.email_gaps(ws) if is_admin else [],
     )
 
 

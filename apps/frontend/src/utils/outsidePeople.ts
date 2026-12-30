@@ -1,4 +1,4 @@
-import type { OutsideLinkedFilter, OutsidePerson, WorkspaceMember } from '../services/devtoolsService/projectTypes'
+import type { OutsideAccess, OutsideLinkedFilter, OutsidePerson, WorkspaceMember } from '../services/devtoolsService/projectTypes'
 import { viaLabel } from './personVia'
 
 /** What a row calls the person: their name, else their email, else as the server's label does ("Slack user"). */
@@ -29,3 +29,12 @@ export function emptyCopy(q: string, linked: OutsideLinkedFilter): { title: stri
     description: 'When someone starts an agent from Slack, Teams, GitHub or a webhook, they show up here.',
   }
 }
+
+const GAP: Record<string, string> = {
+  slack: "Slack can't share emails yet — reinstall the Slack app, or members can't be recognised.",
+  teams: "Teams can't share emails yet — add the Varic app to Teams again, or members can't be recognised.",
+}
+
+/** Why members may not be recognised, one line per chat app; only when members only is chosen. */
+export const emailGapLines = (access: OutsideAccess, gaps: string[]): string[] =>
+  access === 'members' ? gaps.filter(g => GAP[g]).map(g => GAP[g]) : []

@@ -10,9 +10,9 @@ from django.utils import timezone
 from agents_core import triggers as shared
 
 from . import agents_inbox as inbox
-from . import agents_teams_files, agents_teams_read, outside_people, teams_client
+from . import agents_teams_files, agents_teams_read, outside_access, outside_people, teams_client
 from .chat_channels import ANY, agents_of, hears
-from .models import AgentEvent, AgentTrigger, AgentTurn
+from .models import AgentEvent, AgentTrigger, AgentTurn, OutsidePerson
 
 WATCH_REMINDER = (
     'Reply only if it needs attention from you, given your job. Otherwise answer exactly NOTHING.'
@@ -143,15 +143,23 @@ def where(body) -> str:
             'groupChat': 'In a Teams group chat'}.get(body.get('kind'), 'In a Teams channel')  # fmt: skip
 
 
-def claim(conn, body) -> dict:
-    """Who sent it. Teams is asked who they are when they spoke to the agent; it vouches only for
-    someone it says is of the connection's own tenant (a guest or federated sender is not)."""
+def claim(conn, body, agent) -> dict:
+    """Who sent it. Teams is asked who they are when they spoke to the agent, or when its
+    workspace answers members only and must know them; it vouches only for someone it says is of
+    the connection's own tenant (a guest or federated sender is not)."""
     user, said = body.get('user') or '', {'email': '', 'tenant': ''}
-    if user and body.get('tagged'):
+    if user and (body.get('tagged') or outside_access.members_only(agent)):
         said = teams_client.member(conn, body['conversation'], user)
     own = (conn.public_config or {}).get('tenant_id') or ''
     vouched = bool(said['tenant']) and said['tenant'].lower() == own.lower()
     return outside_people.claim('teams', user, body.get('name') or '', said['email'], vouched)
+
+
+def admit(conn, agent, body, person) -> OutsidePerson | None:
+    """`outside_access.check` for this message, its refusal said in the conversation."""
+    where = _target(body)
+    return outside_access.check(agent, person, asked=bool(body.get('tagged')), thread=where,
+                                say=lambda text: teams_client.say(conn, where['conversation'], text))  # fmt: skip
 
 
 def address(conn, t, body, agent=None) -> inbox.Addressed:
@@ -173,14 +181,15 @@ def address(conn, t, body, agent=None) -> inbox.Addressed:
         prompt = agents_teams_read.thread_prefix(conn, body) + prompt
     origin = {'personal': 'Teams DM', 'groupChat': 'Teams chat'}.get(body.get('kind'),
                                                                     'Teams channel')  # fmt: skip
-    person = claim(conn, body)
+    person = claim(conn, body, agent)
+    seen = admit(conn, agent, body, person)
     if t:
         AgentTrigger.objects.filter(pk=t.pk).update(last_fired_at=timezone.now())
     if tagged:
         teams_client.react(conn, body['conversation'], body['id'], teams_client.EYES)
         teams_client.typing(conn, body['conversation'])
     invoker = person if tagged and body.get('user') else None
-    if invoker:
+    if invoker and seen is None:
         outside_people.record(agent.workspace_id, invoker)
     return inbox.Addressed(
         agent=agent, text=prompt, trigger=t,

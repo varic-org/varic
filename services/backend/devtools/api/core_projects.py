@@ -81,6 +81,7 @@ def _membership_out(m, active_id=None) -> 'WorkspaceOut':
         discoverable=m.workspace.discoverable,
         is_active=(m.workspace_id == active_id),
         model=m.workspace.model,
+        outside_access=m.workspace.outside_access,
     )
 
 

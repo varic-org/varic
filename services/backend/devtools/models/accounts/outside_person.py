@@ -36,6 +36,8 @@ class OutsidePerson(TimestampedModel):
     )
     first_seen = models.DateTimeField(auto_now_add=True)
     last_seen = models.DateTimeField()
+    #: When they were last told they can't ask (`outside_access`), by thread hash: the last hour's.
+    told = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ['-last_seen']

@@ -438,11 +438,11 @@ def workspace_suggestions(request):
 
 @router.patch('/workspaces/{workspace_id}/', response=WorkspaceOut)
 def patch_workspace(request, workspace_id: int, data: WorkspacePatch):
-    """Rename, change discoverability (admins), or set the workspace's model (any member: it is
+    """Rename, change discoverability or who agents answer outside Varic (admins), or set the workspace's model (any member: it is
     the model every member's work opens on, like the workspace's keys). The slug is deliberately
     NOT editable: it is in every invitation URL already sent, and changing it would silently
     break them."""
-    if data.name is not None or data.discoverable is not None:
+    if data.name is not None or data.discoverable is not None or data.outside_access is not None:
         ws = api._workspace_admin_or_403(request, workspace_id)
     else:
         from .members import _workspace_member_or_403  # its own place in the route order
@@ -463,6 +463,8 @@ def patch_workspace(request, workspace_id: int, data: WorkspacePatch):
         )
     if data.model is not None:
         ws.model = api.validate_model(data.model)
+    if data.outside_access is not None:
+        ws.outside_access = data.outside_access
     ws.save()
     m = WorkspaceMembership.objects.filter(workspace=ws, user=request.user).first()
     m.workspace = ws

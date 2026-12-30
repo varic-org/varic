@@ -18,6 +18,7 @@ from . import (
     agents_slack_read,
     agents_slack_text,
     chat_channels,
+    outside_access,
     outside_people,
 )
 from .models import Agent, AgentEvent, AgentTrigger, AgentTurn
@@ -206,18 +207,23 @@ def on_message(conn, event) -> inbox.Addressed | None:
     def says(t):
         return any(w.lower() in text.lower() for w in t.config.get('words') or [] if w)
 
-    channel = event.get('channel') or ''
+    channel, names = event.get('channel') or '', {}
     hit = [t for t in _triggers(conn, channel, ['match']) if says(t)]
     if to := _to_thread_agent(conn, event, hit):
         return to
-    if event.get('thread_ts') in (None, '', event.get('ts')):
-        hit += [t for t in _triggers(conn, channel, ['watch'])
+    if event.get('thread_ts') in (None, '', event.get('ts')) and (
+        watching := _triggers(conn, channel, ['watch'])
+    ):
+        first = watching[0].agent  # a workspace's agents share its outside access
+        if outside_access.members_only(first):  # before the decision model is asked
+            _admit(conn, first, event, _claim(conn, event, names))
+        hit += [t for t in watching
                 if (says(t) or not t.config.get('only_words')) and _worth(t, text)]  # fmt: skip
     if not hit:
         return None
     allow = partial(agents_slack_apps.allow, conn, winner(hit), event)
     allow()
-    return replace(_address(conn, winner(hit), event), check=allow)
+    return replace(_address(conn, winner(hit), event, names=names), check=allow)
 
 
 def _worth(t, text) -> bool:
@@ -294,13 +300,13 @@ def _earlier(agent, target, t, dm=False):
     return earlier
 
 
-def _address(conn, t, event, agent=None, info=None) -> inbox.Addressed:
+def _address(conn, t, event, agent=None, info=None, names=None) -> inbox.Addressed:
     """This message, said to `agent` (the trigger's own by default; with no trigger, the thread's
     agent). A thread is one chat: a follow-up in it continues the chat. A direct message
-    continues the chat of the last one."""
+    continues the chat of the last one. `names`: Slack's people already looked up."""
     agent = agent or t.agent
     target = _thread(conn, event)
-    names = {}
+    names = {} if names is None else names
     app = event.get('app')
     prompt = '' if app else people(conn, event.get('text'), names) or 'Hello'
     uid = event.get('user')
@@ -337,12 +343,13 @@ def _address(conn, t, event, agent=None, info=None) -> inbox.Addressed:
     unmarked = edit or one_chat
     tagged = not unmarked and (event.get('dm') or not (bot or app) or f'<@{bot}' in text)
     person = _claim(conn, event, names)
+    seen = _admit(conn, agent, event, person, asked=bool(tagged))
     if t:
         AgentTrigger.objects.filter(pk=t.pk).update(last_fired_at=timezone.now())
     if tagged:
         _seen(conn, event)
     invoker = person if uid and not one_chat else None
-    if invoker:
+    if invoker and seen is None:
         outside_people.record(agent.workspace_id, invoker)
     return inbox.Addressed(
         agent=agent, text=prompt, trigger=t,
@@ -370,6 +377,13 @@ def _claim(conn, event, names) -> dict | None:
     return outside_people.claim('slack', uid, name, names.get(f'email:{uid}') or '', vouched=own)
 
 
+def _admit(conn, agent, event, person, asked=False):
+    """`outside_access.check` for this message, its refusal said in the thread."""
+    where = _thread(conn, event)
+    return outside_access.check(agent, person, asked=asked, thread=where,
+                                say=lambda text: _say(conn, where['channel'], where['thread_ts'], text))  # fmt: skip
+
+
 def _channel_name(conn, channel) -> str:
     return agents_slack_read.channel_info(conn, channel).get('name') or channel
 
@@ -392,6 +406,9 @@ def _route(conn, t, event) -> inbox.Addressed:
     )
     if taken:
         return _address(conn, t, event, agent=taken.agent)
+    names = {}
+    if outside_access.members_only(t.agent):
+        _admit(conn, t.agent, event, _claim(conn, event, names), asked=True)
     info = agents_slack_read.channel_info(conn, event.get('channel') or '')
     try:
         said = (agents_slack_apps.bare if event.get('app') else people)(conn, event.get('text'))
@@ -407,7 +424,7 @@ def _route(conn, t, event) -> inbox.Addressed:
     agent = Agent.objects.filter(pk=pick['agent_id'], workspace_id=t.agent.workspace_id).first()
     if agent is None:
         raise inbox.Drop('The router picked an agent that is gone.')
-    return _address(conn, t, event, agent=agent, info=info)
+    return _address(conn, t, event, agent=agent, info=info, names=names)
 
 
 HINTS = {'not_in_channel': ': invite the bot to that channel first',

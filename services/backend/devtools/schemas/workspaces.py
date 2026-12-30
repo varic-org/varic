@@ -19,6 +19,8 @@ class WorkspaceOut(Schema):
     is_active: bool = False
     # The model a project here with none of its own runs on, and work with no project; ''.
     model: str = ''
+    # Who agents answer from Slack or Teams: 'anyone' or 'members'.
+    outside_access: str = 'anyone'
 
 
 class WorkspaceCreate(Schema):
@@ -71,6 +73,8 @@ class WorkspaceRosterOut(Schema):
     members: list[WorkspaceMemberOut] = []
     requests: list[WorkspaceMemberOut] = []
     invitations: list[WorkspaceInviteOut] = []
+    # Admins only: the chat apps ('slack', 'teams') whose connection here can't give people's emails.
+    outside_email_gaps: list[str] = []
 
 
 class InviteCreate(Schema):
@@ -107,3 +111,4 @@ class WorkspacePatch(Schema):
     discoverable: bool | None = None
     # '' clears it; None = not being updated.
     model: str | None = None
+    outside_access: Literal['anyone', 'members'] | None = None

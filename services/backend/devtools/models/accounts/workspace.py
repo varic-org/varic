@@ -32,6 +32,10 @@ class Workspace(TimestampedModel):
         #: one difference is that a box check-in never flips it.
         HELD = 'held', 'The shared fleet, held there by an operator'
 
+    class OutsideAccess(models.TextChoices):
+        ANYONE = 'anyone', 'Anyone who can reach the agent'
+        MEMBERS = 'members', 'Only Varic members'
+
     class GitHubIdentity(models.TextChoices):
         VARIC = 'varic', 'Varic'
         ACCOUNT = 'account', 'Connected account'
@@ -108,6 +112,15 @@ class Workspace(TimestampedModel):
         choices=GitHubIdentity.choices,
         default=GitHubIdentity.VARIC,
         db_default=GitHubIdentity.VARIC,
+    )
+
+    # Who agents answer when asked from outside the app (Slack, Teams, a webhook): anyone, or
+    # only people linked to an active member here (`outside_people.allows`).
+    outside_access = models.CharField(
+        max_length=8,
+        choices=OutsideAccess.choices,
+        default=OutsideAccess.ANYONE,
+        db_default=OutsideAccess.ANYONE,
     )
 
     class Meta:

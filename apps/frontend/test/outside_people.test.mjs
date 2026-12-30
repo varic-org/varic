@@ -73,3 +73,27 @@ test('Usage › By person tags an outside person with their channel and account 
   assert.match(t, /r\.kind === 'outside' \? <OutsideTag/)
   assert.match(t, /vouched \? 'No account' : 'Not verified'/)
 })
+
+test('Outside Varic warns only when members only is chosen and a chat app hides emails', () => {
+  assert.deepEqual(O.emailGapLines('anyone', ['slack', 'teams']), [])
+  assert.deepEqual(O.emailGapLines('members', []), [])
+  const [slack, teams] = O.emailGapLines('members', ['slack', 'teams', 'other'])
+  assert.match(slack, /^Slack can't share emails yet — reinstall the Slack app/)
+  assert.match(teams, /^Teams can't share emails yet — add the Varic app to Teams again/)
+})
+
+test('Outside Varic and Discovery live under Privacy and save together, read-only for members', () => {
+  const pane = src('pages/DevToolsPage/TeamTab/WorkspacePane.tsx')
+  assert.match(pane, /<SettingsCard title="Outside Varic">/)
+  assert.match(pane, /outsideAccess !== workspace\.outside_access/)
+  assert.match(pane, /: \{ discoverable, outside_access: outsideAccess \}/)
+  assert.match(pane, /patchWorkspace\(workspace\.id, changes\)/)
+  assert.match(pane, /\{part === 'privacy' && <>\s*<SettingsCard title="Discovery">/)
+  const shell = src('pages/DevToolsPage/TeamTab/index.tsx')
+  assert.match(shell, /railRow\('workspace', 'Workspace'[^\n]*\n\s*\{railRow\('privacy', 'Privacy'\)\}/)
+  assert.match(pane, /disabled=\{!roster\.is_admin \|\| saving\}\s+onChange=\{\(\) => setOutsideAccess/)
+  assert.match(pane, /emailGapLines\(outsideAccess, roster\.outside_email_gaps\)/)
+  assert.match(pane, /Who agents answer when someone asks from Slack or Teams\./)
+  assert.doesNotMatch(pane, /webhook/i)
+  assert.equal(pane.match(/Save changes/g).length, 1)
+})

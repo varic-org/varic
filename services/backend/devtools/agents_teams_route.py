@@ -53,8 +53,10 @@ def on_message(conn, body) -> inbox.Addressed | None:
     hit = [t for t in agents_teams.triggers(conn, channel, ['match']) if says(t)]
     if to := agents_teams.to_thread_agent(conn, body, hit):
         return to
-    if body.get('top'):
-        hit += [t for t in agents_teams.triggers(conn, channel, ['watch'])
+    if body.get('top') and (watching := agents_teams.triggers(conn, channel, ['watch'])):
+        first = watching[0].agent  # a workspace's agents share its outside access
+        agents_teams.admit(conn, first, body, agents_teams.claim(conn, body, first))
+        hit += [t for t in watching
                 if (says(t) or not t.config.get('only_words')) and worth(t, text)]  # fmt: skip
     return agents_teams.address(conn, winner(hit), body) if hit else None
 
@@ -82,6 +84,7 @@ def _route(conn, t, body) -> inbox.Addressed:
              .select_related('agent').first())  # fmt: skip
     if taken:
         return agents_teams.address(conn, t, body, agent=taken.agent)
+    agents_teams.admit(conn, t.agent, body, agents_teams.claim(conn, body, t.agent))
     context = [f'Channel: {t.config.get("channel_name") or body.get("channel") or ""}']
     try:
         pick = agents_router.classify(t.agent, t.config, body.get('text') or '', context)

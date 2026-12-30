@@ -3,7 +3,7 @@ import api from '../axios'
 import type { ChatGptLogin, ChatGptLoginState } from '../agentsLocalService'
 import type { CredentialCheck } from './credentialTypes'
 import { seedCsrf } from './authApi'
-import type { InviteBatch, InvitePreview, NamingPreview, NamingTemplates, OutsideLinkedFilter, OutsidePerson, Workspace, WorkspaceKeys, WorkspaceRoster, WorkspaceSearchResult } from './projectTypes'
+import type { InviteBatch, InvitePreview, NamingPreview, NamingTemplates, OutsideAccess, OutsideLinkedFilter, OutsidePerson, Workspace, WorkspaceKeys, WorkspaceRoster, WorkspaceSearchResult } from './projectTypes'
 
 /** Settings › About's network groups (R797). Admin only; anyone else gets 404. */
 export const serverNetworkPath = (workspaceId: number) => `/api/devtools/workspaces/${workspaceId}/server-network/`
@@ -113,7 +113,7 @@ export const workspacesApi = {
   // Admin only. The slug is deliberately not patchable — it is already in every
   // invitation URL that has been sent. `discoverable` is refused (400) on a public
   // email domain, so read it back off the response rather than assuming it won.
-  patchWorkspace: (id: number, data: { name?: string; discoverable?: boolean }): Promise<Workspace> =>
+  patchWorkspace: (id: number, data: { name?: string; discoverable?: boolean; outside_access?: OutsideAccess }): Promise<Workspace> =>
     api.patch(`/api/devtools/workspaces/${id}/`, data).then(r => r.data as Workspace),
   // Admin only, partial success by design: one bad address in a paste of six must
   // not lose the other five. `invited` is what was created; `skipped` says why each

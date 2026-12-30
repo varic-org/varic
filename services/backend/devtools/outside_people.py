@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from agents_core.triggers import FIELD_PATH
 
-from .models import OutsidePerson, WorkspaceMembership
+from .models import OutsidePerson, Workspace, WorkspaceMembership
 
 LinkedHow = OutsidePerson.LinkedHow
 VIA = {'slack': 'Slack', 'teams': 'Teams', 'github': 'GitHub', 'webhook': 'Webhook'}
@@ -92,6 +92,17 @@ def unlink(p: OutsidePerson) -> OutsidePerson:
     p.user, p.linked_how = None, LinkedHow.ADMIN
     p.save(update_fields=['user', 'linked_how', 'updated_at'])
     return p
+
+
+def allows(agent, person: OutsidePerson | None) -> bool:
+    """Whether the agent answers this person asking from outside the app: anyone, unless its
+    workspace takes members only -- then only a vouched person linked to an active member now."""
+    if agent.workspace.outside_access == Workspace.OutsideAccess.ANYONE:
+        return True
+    return bool(person and person.vouched and person.user_id) and WorkspaceMembership.objects.filter(
+        workspace_id=agent.workspace_id, user_id=person.user_id,
+        status=WorkspaceMembership.Status.ACTIVE,
+    ).exists()  # fmt: skip
 
 
 def on_member_ready(user, workspace_id: int | None = None) -> None:
