@@ -41,6 +41,7 @@ def _parse(event, team) -> tuple[str, dict] | None:
     dm = event.get('channel_type') == 'im'
     body = {'team_id': team, 'channel': msg.get('channel') or '', 'ts': msg.get('ts') or '',
             'thread_ts': msg.get('thread_ts') or msg.get('ts'), 'user': msg.get('user'),
+            'user_team': msg.get('user_team') or msg.get('source_team') or '',
             'text': msg.get('text') or '', 'dm': dm,
             'files': _files(msg)}  # fmt: skip
     if 'edited_from' in msg:

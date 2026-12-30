@@ -14,6 +14,7 @@ class AgentUsage(TimestampedModel):
         APP = 'app', 'The app'
         EXTENSION = 'extension', 'The Chrome extension'
         SLACK = 'slack', 'Slack'
+        TEAMS = 'teams', 'Microsoft Teams'
         SCHEDULE = 'schedule', 'A schedule'
         WEBHOOK = 'webhook', 'A webhook'
         OTHER = 'other', 'Something else'
@@ -32,14 +33,14 @@ class AgentUsage(TimestampedModel):
     started_at = models.DateTimeField(null=True)
     ended_at = models.DateTimeField()
     duration_ms = models.PositiveIntegerField(null=True)
-    #: Who started the run: a member (app, extension, or a Slack person whose email matched one),
-    #: else the Slack person's name/email/id as Slack gave them. Blank for schedules and webhooks.
+    #: Who started the run: a member (app, extension, or a channel person linked to one), and
+    #: the channel person as their channel named them. Blank for schedules and webhooks.
     invoked_by = models.ForeignKey(
         'auth.User', null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
     )
-    invoker_name = models.CharField(max_length=200, blank=True, default='')
-    invoker_email = models.CharField(max_length=254, blank=True, default='')
-    invoker_ref = models.CharField(max_length=64, blank=True, default='')
+    person = models.ForeignKey(
+        'OutsidePerson', null=True, blank=True, on_delete=models.SET_NULL, related_name='usage_rows'
+    )
     #: Where the run came from: a `Via` or a channel's name; blank on an old row with no turn.
     via = models.CharField(max_length=20, blank=True, default='')
 

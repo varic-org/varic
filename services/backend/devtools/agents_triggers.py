@@ -10,7 +10,7 @@ from django.utils import timezone
 from agents_core import routing
 from agents_core import triggers as shared
 
-from . import agents, chat_channels
+from . import agents, chat_channels, outside_people
 from . import agents_inbox as inbox
 from . import agents_inbox_keys as keys
 from .models import AgentEvent, AgentTrigger, AgentTurn
@@ -43,6 +43,10 @@ def validate(data, *, partial=False) -> None:
     config = data.get('config', {})
     if 'token_hash' in config and kind != 'webhook':
         raise ValueError('Only a webhook has a URL token.')
+    if 'person' in config:
+        if kind != 'webhook':
+            raise ValueError('Only a webhook names who sent it.')
+        outside_people.check_mapping(config['person'])
     shared.check(kind, config)
     if chat_channels.for_trigger(kind) and not config.get('channel_id'):
         raise ValueError(f'Pick a {chat_channels.names_for(kind)} channel.')
@@ -150,8 +154,9 @@ def update(t: AgentTrigger, data, user) -> dict:
     if 'config' in data:
         keep = {k: t.config[k] for k in INTERNAL if k in t.config}
         config = {k: v for k, v in data['config'].items() if k not in INTERNAL}
-        if 'only' in t.config:  # the trigger form neither shows nor sends a template's filter
-            config.setdefault('only', t.config['only'])
+        for kept in ('only', 'person'):  # the trigger form neither shows nor sends these
+            if kept in t.config:
+                config.setdefault(kept, t.config[kept])
         t.config = {**config, **keep}
     t.kind, t.enabled = data.get('kind', t.kind), data.get('enabled', t.enabled)
     t.next_fire_at = _next(t)
@@ -200,9 +205,12 @@ def run_with(t: AgentTrigger, inputs) -> AgentTurn:
     return _hook(t, '', prompt, f'Run with {", ".join(given.values())}').turn
 
 
-def _hook(t, delivery, prompt, origin='webhook'):
+def _hook(t, delivery, prompt, origin='webhook', invoker=None):
     AgentTrigger.objects.filter(pk=t.pk).update(last_fired_at=timezone.now())
+    if invoker:
+        outside_people.record(t.agent.workspace_id, invoker)
     return inbox.post(Source.WEBHOOK, key=keys.webhook(t.pk, delivery), agent=t.agent, trigger=t,
+                      payload={'invoker': invoker} if invoker else None,
                       text=prompt or t.config.get('prompt') or 'Do your job.',
                       origin=origin[: shared.MAX_ORIGIN], approvals=t.config.get('approvals', ''))  # fmt: skip
 
@@ -372,8 +380,10 @@ def receive(trigger_id: int, token: str, body: str, wait: bool = False,
         if github['event'] == shared.ASKED and not agents_gh_own.asked(t.agent, payload):
             return 200, {'skipped': 'The reviewer asked is not the account this agent acts as.'}
         origin, template = shared.github_run(github, payload)[0], shared.template(t.config)
+    invoker = (outside_people.from_github(payload) if github
+               else outside_people.from_webhook(t.config.get('person'), payload))  # fmt: skip
     try:
-        turn = _hook(t, delivery, shared.render(template, payload), origin).turn
+        turn = _hook(t, delivery, shared.render(template, payload), origin, invoker).turn
     except ValueError as exc:
         return 503, {'error': str(exc)}
     if not wait:

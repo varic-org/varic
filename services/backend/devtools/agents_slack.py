@@ -18,6 +18,7 @@ from . import (
     agents_slack_read,
     agents_slack_text,
     chat_channels,
+    outside_people,
 )
 from .models import Agent, AgentEvent, AgentTrigger, AgentTurn
 
@@ -134,15 +135,17 @@ def people(conn, text, names=None) -> str:
 
 
 def _name(conn, uid, names) -> str:
-    if uid not in names:
+    if uid not in names or f'team:{uid}' not in names:  # a name read elsewhere carries no team
         try:
             u = _api(conn, 'users.info', user=uid)['user']
             profile = u.get('profile') or {}
             names[uid] = profile.get('display_name') or u.get('real_name') or uid
             names[f'tz:{uid}'] = u.get('tz') or ''
             names[f'email:{uid}'] = profile.get('email') or ''
+            names[f'team:{uid}'] = u.get('team_id') or ''
         except ValueError:
-            names[uid] = uid
+            names.setdefault(uid, uid)
+            names[f'team:{uid}'] = ''
     return names[uid]
 
 
@@ -333,10 +336,14 @@ def _address(conn, t, event, agent=None, info=None) -> inbox.Addressed:
     text = event.get('text') or ''
     unmarked = edit or one_chat
     tagged = not unmarked and (event.get('dm') or not (bot or app) or f'<@{bot}' in text)
+    person = _claim(conn, event, names)
     if t:
         AgentTrigger.objects.filter(pk=t.pk).update(last_fired_at=timezone.now())
     if tagged:
         _seen(conn, event)
+    invoker = person if uid and not one_chat else None
+    if invoker:
+        outside_people.record(agent.workspace_id, invoker)
     return inbox.Addressed(
         agent=agent, text=prompt, trigger=t,
         continues=lambda locked: getattr(_earlier(locked, target, t, dm=dm), 'session', None),
@@ -345,9 +352,22 @@ def _address(conn, t, event, agent=None, info=None) -> inbox.Addressed:
         payload={'tagged': tagged, 'not_yours': not_yours, 'where': where, 'tz': tz,
                  'thread_ts': target['thread_ts'],
                  **({'quiet': True} if t and t.quiet and not asks else {}),
-                 **({'invoker': {'via': 'slack', 'ref': uid, 'name': _name(conn, uid, names),
-                                 'email': names.get(f'email:{uid}') or ''}} if uid and not app and not one_chat else {})},
+                 **({'invoker': invoker} if invoker else {})},
     )  # fmt: skip
+
+
+def _claim(conn, event, names) -> dict | None:
+    """Who sent it; None for an app's post. Slack vouches only for a sender of the connection's
+    own team: the event's `user_team` when it names one, else the home team `users.info` gives.
+    One from another team (Slack Connect), or of no known team, is never taken for a member."""
+    if event.get('app'):
+        return None
+    uid = event.get('user') or ''
+    name = uid and _name(conn, uid, names)
+    team = (conn.public_config or {}).get('team_id')
+    theirs = event.get('user_team') or names.get(f'team:{uid}') or ''
+    own = bool(team) and theirs == team
+    return outside_people.claim('slack', uid, name, names.get(f'email:{uid}') or '', vouched=own)
 
 
 def _channel_name(conn, channel) -> str:

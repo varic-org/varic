@@ -71,9 +71,11 @@ class SlackCase(AgentCase):
         self.addCleanup(info.stop)
         self.addCleanup(slack.stop)
         self.zones = {}  # a person's Slack time zone, by id
+        self.teams = {}  # a person's home Slack team, by id
 
         def name(conn, uid, names):
             names[f'tz:{uid}'] = self.zones.get(uid, '')
+            names[f'team:{uid}'] = self.teams.get(uid, '')
             return {'U1': 'Nishit', 'U2': 'Ashwani'}.get(uid, uid)
 
         named = mock.patch('devtools.agents_slack._name', name)
@@ -95,7 +97,7 @@ class SlackCase(AgentCase):
         from devtools import agents_inbox
         from devtools import agents_inbox_keys as keys
 
-        event = {'team_id': 'T1', **event}
+        event = {'team_id': 'T1', 'user_team': 'T1', **event}
         key = keys.slack(
             kind, 'T1', event.get('channel'), event.get('ts'), event.get('edited_from')
         )

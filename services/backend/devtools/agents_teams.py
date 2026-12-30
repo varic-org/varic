@@ -10,7 +10,7 @@ from django.utils import timezone
 from agents_core import triggers as shared
 
 from . import agents_inbox as inbox
-from . import agents_teams_files, agents_teams_read, teams_client
+from . import agents_teams_files, agents_teams_read, outside_people, teams_client
 from .chat_channels import ANY, agents_of, hears
 from .models import AgentEvent, AgentTrigger, AgentTurn
 
@@ -143,6 +143,17 @@ def where(body) -> str:
             'groupChat': 'In a Teams group chat'}.get(body.get('kind'), 'In a Teams channel')  # fmt: skip
 
 
+def claim(conn, body) -> dict:
+    """Who sent it. Teams is asked who they are when they spoke to the agent; it vouches only for
+    someone it says is of the connection's own tenant (a guest or federated sender is not)."""
+    user, said = body.get('user') or '', {'email': '', 'tenant': ''}
+    if user and body.get('tagged'):
+        said = teams_client.member(conn, body['conversation'], user)
+    own = (conn.public_config or {}).get('tenant_id') or ''
+    vouched = bool(said['tenant']) and said['tenant'].lower() == own.lower()
+    return outside_people.claim('teams', user, body.get('name') or '', said['email'], vouched)
+
+
 def address(conn, t, body, agent=None) -> inbox.Addressed:
     """This message, said to `agent` (the trigger's own by default). A thread is one chat; a
     direct message conversation is one chat too; a watch hears its channel in one chat."""
@@ -162,16 +173,21 @@ def address(conn, t, body, agent=None) -> inbox.Addressed:
         prompt = agents_teams_read.thread_prefix(conn, body) + prompt
     origin = {'personal': 'Teams DM', 'groupChat': 'Teams chat'}.get(body.get('kind'),
                                                                     'Teams channel')  # fmt: skip
+    person = claim(conn, body)
     if t:
         AgentTrigger.objects.filter(pk=t.pk).update(last_fired_at=timezone.now())
     if tagged:
         teams_client.react(conn, body['conversation'], body['id'], teams_client.EYES)
         teams_client.typing(conn, body['conversation'])
+    invoker = person if tagged and body.get('user') else None
+    if invoker:
+        outside_people.record(agent.workspace_id, invoker)
     return inbox.Addressed(
         agent=agent, text=prompt, trigger=t,
         continues=lambda locked: getattr(_earlier(locked, target, t), 'session', None),
         run={'origin': origin[: shared.MAX_ORIGIN], 'reply_to': target,
              'approvals': t.config.get('approvals', '') if t else ''},
         payload={'tagged': tagged, 'not_yours': not_yours, 'where': where(body),
-                 **({'quiet': True} if t and t.quiet and not tagged else {})},
+                 **({'quiet': True} if t and t.quiet and not tagged else {}),
+                 **({'invoker': invoker} if invoker else {})},
     )  # fmt: skip

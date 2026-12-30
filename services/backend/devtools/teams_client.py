@@ -23,6 +23,10 @@ REACT_TRIES, REACT_WAIT_S = 2, 2.0
 SERVICE_HOSTS = ('smba.trafficmanager.net',)
 SERVICE_DOMAINS = ('.botframework.com', '.teams.microsoft.com', '.teams.microsoft.us')
 SEND_TRIES = 2
+#: Teams' answer about a person is kept a day per connection, its refusal five minutes.
+MEMBER_TTL_S, REFUSED_TTL_S = 24 * 3600, 5 * 60
+#: `public_config` key: when Teams last refused to name a conversation's members.
+REFUSED_AT = 'member_lookup_refused_at'
 EYES, DONE, FAILED = '1f440_eyes', '2705_whiteheavycheckmark', '274c_crossmark'
 
 
@@ -140,6 +144,69 @@ def microsoft(url: str) -> bool:
 
 def _conversation(conversation: str) -> str:
     return f'/v3/conversations/{quote(conversation, safe="")}'
+
+
+def member(conn, conversation: str, user: str) -> dict:
+    """Who Teams says a person in a conversation is: their `email` (never their sign-in name, which
+    proves no mailbox) and home `tenant`; '' for what it does not say. An answer is kept a day and
+    a refusal five minutes; a failure is not kept, so the next message asks again."""
+    from django.core.cache import cache
+
+    key = f'teams-member:{conn.pk}:{hashlib.sha256(user.encode()).hexdigest()[:24]}'
+    if (hit := cache.get(key)) is not None:
+        return hit
+    nobody = {'email': '', 'tenant': ''}
+    path = f'{_conversation(conversation.split(";", 1)[0])}/members/{quote(user, safe="")}'
+    try:
+        resp = call(conn, 'GET', path)
+    except TeamsError as exc:
+        log.warning('teams member lookup failed: %s', exc)
+        return nobody
+    if resp.status_code >= 300:
+        log.warning('teams member lookup: HTTP %s', resp.status_code)
+        if resp.status_code in (401, 403):
+            _note_refused(conn, True)
+            cache.set(key, nobody, REFUSED_TTL_S)
+        return nobody
+    try:
+        body = resp.json()
+    except ValueError:
+        return nobody
+    body = body if isinstance(body, dict) else {}
+    found = {'email': str(body.get('email') or '')[:254], 'tenant': str(body.get('tenantId') or '')}
+    _note_refused(conn, False)
+    cache.set(key, found, MEMBER_TTL_S)
+    return found
+
+
+def _note_refused(conn, refused: bool) -> None:
+    """Keep on the row when Teams last refused to name members, for every process to read; an
+    answer clears it."""
+    from django.db import transaction
+    from django.utils import timezone
+
+    if not refused and REFUSED_AT not in (conn.public_config or {}):
+        return
+    with transaction.atomic():
+        row = type(conn).objects.select_for_update().get(pk=conn.pk)
+        pub = dict(row.public_config or {})
+        if refused:
+            pub[REFUSED_AT] = timezone.now().isoformat()
+        else:
+            pub.pop(REFUSED_AT, None)
+        row.public_config = pub
+        row.save(update_fields=['public_config', 'updated_at'])
+    conn.public_config = row.public_config
+
+
+def refusing(conn) -> bool:
+    """Teams refused to name a member in the last day, and has named no one since."""
+    from datetime import datetime
+
+    from django.utils import timezone
+
+    at = (conn.public_config or {}).get(REFUSED_AT)
+    return bool(at) and (timezone.now() - datetime.fromisoformat(at)).total_seconds() < MEMBER_TTL_S
 
 
 def send(conn, conversation: str, activity: dict) -> None:

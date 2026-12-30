@@ -109,6 +109,7 @@ from .models_catalog import (
     ModelCatalogEntryOut,
     ModelListOut,
 )
+from .outside_people import OutsidePersonLink, OutsidePersonMember, OutsidePersonOut
 from .projects import (
     GitHubIdentityOut,
     InstallPageOut,
@@ -156,6 +157,9 @@ from .workspaces import (
 )
 
 __all__ = [
+    'OutsidePersonLink',
+    'OutsidePersonMember',
+    'OutsidePersonOut',
     'AgentDraftNeeds',
     'AgentDraftTurn',
     'AgentTakeBack',

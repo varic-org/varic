@@ -1,7 +1,6 @@
 """Who started each run: the usage row's person, the per-agent "By person" group, and the
 workspace's usage per person."""
 
-import importlib
 import os
 
 import django
@@ -12,12 +11,11 @@ django.setup()
 from decimal import Decimal  # noqa: E402
 from unittest import mock  # noqa: E402
 
-from django.apps import apps  # noqa: E402
 from django.contrib.auth.models import User  # noqa: E402
 from django.test import tag  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
-from devtools import slack_own_app  # noqa: E402
+from devtools import outside_people, slack_own_app  # noqa: E402
 from devtools.agents_slack import _name as real_name  # noqa: E402
 from devtools.factories import workspace_for  # noqa: E402
 from devtools.models import (  # noqa: E402
@@ -26,6 +24,7 @@ from devtools.models import (  # noqa: E402
     AgentTurn,
     AgentUsage,
     EmailVerification,
+    OutsidePerson,
     WorkspaceMembership,
 )
 from devtools.tests.test_agent_usage import UsageCase  # noqa: E402
@@ -33,7 +32,7 @@ from devtools.tests.test_cloud_agents_slack import SlackCase, addressed  # noqa:
 from devtools.tests.test_cloud_agents_slack_watch import jev  # noqa: E402
 
 Source, Via = AgentEvent.Source, AgentUsage.Via
-NISHIT = {'via': 'slack', 'ref': 'U1', 'name': 'Nishit', 'email': 'Nishit@Acme.io'}
+NISHIT = {'via': 'slack', 'ref': 'U1', 'name': 'Nishit', 'email': 'Nishit@Acme.io', 'vouched': True}
 
 
 class SlackInvokerTests(SlackCase):
@@ -54,7 +53,8 @@ class SlackInvokerTests(SlackCase):
         self.mention()
         turn = AgentTurn.objects.get()
         self.assertEqual(turn.events.get().payload['invoker'],
-                         {'via': 'slack', 'ref': 'U1', 'name': 'Nishit', 'email': 'nishit@acme.io'})  # fmt: skip
+                         {'via': 'slack', 'ref': 'U1', 'name': 'Nishit', 'email': 'nishit@acme.io',
+                          'vouched': True})  # fmt: skip
         self.assertNotIn('invoker', turn.settings)
         self.assertIsNone(turn.sent_by_id)
 
@@ -95,7 +95,9 @@ class PersonCase(UsageCase):
         return u
 
     def person(self, row):
-        return (row.invoked_by_id, row.invoker_name, row.invoker_email, row.invoker_ref, row.via)
+        p = row.person
+        return (row.invoked_by_id, p.name if p else '', p.email if p else '', p.ref if p else '',
+                row.via)  # fmt: skip
 
 
 @tag('desktop')
@@ -104,23 +106,23 @@ class RowPersonTests(PersonCase):
         self.user.first_name, self.user.last_name = 'Ana', 'Rao'
         self.user.save()
         row = self.run_of(Source.APP, sent_by=self.user)
-        self.assertEqual(self.person(row), (self.user.pk, 'Ana Rao', 'a@t.com', '', Via.APP))
+        self.assertEqual(self.person(row), (self.user.pk, '', '', '', Via.APP))
 
     def test_an_extension_build_is_its_builder_s(self):
         row = self.run_of(Source.EXTENSION, sent_by=self.user, source='trigger')
-        self.assertEqual(self.person(row), (self.user.pk, 'agents-u', 'a@t.com', '', Via.EXTENSION))
+        self.assertEqual(self.person(row), (self.user.pk, '', '', '', Via.EXTENSION))
 
     def test_a_slack_person_is_matched_to_the_one_member_with_their_email(self):
         nishit = self.member('nishit', 'nishit@acme.io')
         turn_row = self.run_of(Source.SLACK, {'invoker': NISHIT}, source='trigger')
         self.assertEqual(self.person(turn_row),
-                         (nishit.pk, 'Nishit', 'Nishit@Acme.io', 'U1', Via.SLACK))  # fmt: skip
+                         (nishit.pk, 'Nishit', 'nishit@acme.io', 'U1', Via.SLACK))  # fmt: skip
         self.assertIsNone(AgentTurn.objects.get(pk=turn_row.turn_id).sent_by_id)
 
     def test_a_slack_person_who_is_no_active_member_here_stays_unmatched(self):
         invited = self.member('invited', 'nishit@acme.io', WorkspaceMembership.Status.INVITED)
         row = self.run_of(Source.SLACK, {'invoker': NISHIT}, source='trigger')
-        self.assertEqual(self.person(row), (None, 'Nishit', 'Nishit@Acme.io', 'U1', Via.SLACK))
+        self.assertEqual(self.person(row), (None, 'Nishit', 'nishit@acme.io', 'U1', Via.SLACK))
         WorkspaceMembership.objects.filter(user=invited).update(
             workspace=workspace_for(User.objects.create_user('o', 'o@t.com', 'pw')),
             status=WorkspaceMembership.Status.ACTIVE,
@@ -133,19 +135,19 @@ class RowPersonTests(PersonCase):
         row = self.run_of(Source.SLACK, {'invoker': NISHIT}, {'invoker': ash}, {'app': 'B1'},
                           source='trigger')  # fmt: skip
         self.assertEqual(self.person(row), (None, 'Ashwani', '', 'U2', Via.SLACK))
-        self.assertEqual(self.run_of(Source.SLACK, {'app': 'B1'}, source='trigger',
-                                     session=2).invoker_ref, '')  # fmt: skip
+        self.assertIsNone(self.run_of(Source.SLACK, {'app': 'B1'}, source='trigger',
+                                      session=2).person)  # fmt: skip
 
     def test_a_channel_names_its_own_via(self):
         row = self.run_of(Source.WEBHOOK, {'invoker': {**NISHIT, 'via': 'teams'}}, source='trigger')
-        self.assertEqual(row.via, 'teams')
+        self.assertEqual((row.via, row.person.via), ('teams', 'teams'))
 
     def test_the_turn_out_carries_no_invoker_email(self):
         row = self.run_of(Source.SLACK, {'invoker': NISHIT}, source='trigger')
         r = self.client.get(f'/api/agents/turns/{row.turn_id}/')
         self.assertEqual(r.status_code, 200, r.content)
         self.assertNotIn('acme.io', r.content.decode().lower())
-        self.assertEqual(row.invoker_email, 'Nishit@Acme.io')
+        self.assertEqual(row.person.email, 'nishit@acme.io')
 
     def test_a_member_who_never_proved_the_email_is_not_matched(self):
         claims = self.member('claims', 'nishit@acme.io')
@@ -163,25 +165,32 @@ class RowPersonTests(PersonCase):
     def test_a_slack_run_is_labelled_with_its_person(self):
         self.run_of(Source.SLACK, {'invoker': NISHIT}, source='trigger', origin='Slack #ops')
         report = self.client.get(f'/api/agents/{self.agent["id"]}/usage/').json()
-        self.assertEqual(report['recent'][0]['started_by'], 'Nishit in #ops')
+        self.assertEqual(report['recent'][0]['started_by'], 'Nishit (Slack, no account) in #ops')
 
 
 @tag('desktop')
 class PeopleReportTests(UsageCase):
+    def outsider(self, ref, name='', email='', via='slack', vouched=True, **kw):
+        return OutsidePerson.objects.create(workspace_id=self.project.workspace_id, via=via,
+                                            ref=ref, name=name, email=email, vouched=vouched,
+                                            last_seen=timezone.now(), **kw)  # fmt: skip
+
     def row(self, agent_id, cost, **person):
         return AgentUsage.objects.create(
-            agent_id=agent_id, session=1, source='ui', status='done', input_tokens=10,
-            output_tokens=5, cost_usd=Decimal(cost), priced_by='harness', ended_at=timezone.now(),
-            **person,
+            **{'session': 1, 'source': 'ui', **person}, agent_id=agent_id, status='done',
+            input_tokens=10, output_tokens=5, cost_usd=Decimal(cost), priced_by='harness',
+            ended_at=timezone.now(),
         )  # fmt: skip
 
     def test_by_person_groups_a_member_a_slack_person_and_nobody(self):
         a = self.agent['id']
-        self.row(a, '1', invoked_by=self.user, invoker_email='a@t.com', via='app')
-        self.row(a, '2', invoker_name='Ash', invoker_email='A@T.com', invoker_ref='U9', via='slack')
-        self.row(a, '0.5', invoker_name='Nishit', invoker_email='N@acme.io', via='slack')
-        self.row(a, '0.25', invoker_name='Nishit', invoker_email='n@acme.io', via='slack')
-        self.row(a, '0.2', invoker_ref='U7', via='slack')
+        ash = self.outsider('U9', 'Ash', 'A@T.com', user=self.user, linked_how='auto')
+        nishit = self.outsider('U1', 'Nishit', 'n@acme.io')
+        self.row(a, '1', invoked_by=self.user, via='app')
+        self.row(a, '2', invoked_by=self.user, person=ash, via='slack')
+        self.row(a, '0.5', person=nishit, via='slack')
+        self.row(a, '0.25', person=nishit, via='slack')
+        self.row(a, '0.2', person=self.outsider('U7'), via='slack')
         self.row(a, '0.1', via='schedule')
         self.row(a, '0.05')
         got = self.client.get(f'/api/agents/{a}/usage/').json()['by_person']
@@ -189,6 +198,51 @@ class PeopleReportTests(UsageCase):
                          [('You', 2, 3.0, 30), ('Nishit', 2, 0.75, 30), ('Slack user U7', 1, 0.2, 15),
                           ('Not started by a person', 1, 0.1, 15),
                           ('Unknown (before tracking)', 1, 0.05, 15)])  # fmt: skip
+        self.assertEqual([(p['kind'], p['via'], p['vouched']) for p in got],
+                         [('member', '', True), ('outside', 'slack', True),
+                          ('outside', 'slack', True), ('none', '', False),
+                          ('unknown', '', False)])  # fmt: skip
+
+    def test_linking_later_moves_past_runs_under_the_member_and_unlinking_moves_them_back(self):
+        a = self.agent['id']
+        nishit = self.outsider('U1', 'Nishit', 'n@acme.io')
+        self.row(a, '1', invoked_by=self.user, via='app')
+        self.row(a, '0.5', person=nishit, via='slack')
+        report = lambda: [(p['person'], p['runs'], p['kind'])  # noqa: E731
+                          for p in self.client.get(f'/api/agents/{a}/usage/').json()['by_person']]  # fmt: skip
+        self.assertEqual(report(), [('You', 1, 'member'), ('Nishit', 1, 'outside')])
+        outside_people.link(nishit, self.user)
+        self.assertEqual(report(), [('You', 2, 'member')])
+        outside_people.unlink(nishit)
+        self.assertEqual(report(), [('You', 1, 'member'), ('Nishit', 1, 'outside')])
+
+    def test_recent_runs_name_an_outside_person_with_their_channel(self):
+        a = self.agent['id']
+        rahul = self.outsider('U5', 'Rahul')
+        turn = AgentTurn.objects.create(agent_id=a, prompt='hi', session=1, status='done',
+                                        origin='Slack #support', source='trigger')  # fmt: skip
+        self.row(a, '0.1', person=rahul, via='slack', turn=turn, source='trigger')
+        hook = AgentTurn.objects.create(agent_id=a, prompt='hi', session=2, status='done',
+                                        origin='webhook', source='trigger')  # fmt: skip
+        bot = self.outsider('ci', 'ci-bot', via='webhook', vouched=False)
+        self.row(a, '0.2', person=bot, via='webhook', turn=hook, source='trigger', session=2)
+        recent = self.client.get(f'/api/agents/{a}/usage/').json()['recent']
+        self.assertEqual(sorted(r['started_by'] for r in recent),
+                         ['Rahul (Slack, no account) in #support', 'ci-bot (Webhook, not verified)'])  # fmt: skip
+        outside_people.link(rahul, self.user)
+        recent = self.client.get(f'/api/agents/{a}/usage/').json()['recent']
+        self.assertIn('agents-u in #support', [r['started_by'] for r in recent])
+
+    def test_a_run_names_its_outside_person_before_what_its_origin_says(self):
+        from devtools.agent_usage import started_by
+
+        rahul = outside_people.label(self.outsider('U5', 'Rahul'))
+        nishit = outside_people.label(self.outsider('T1', 'Nishit', via='teams'))
+        turn = AgentTurn(origin='Slack #support · Rahul K')
+        self.assertEqual(started_by(turn, 'trigger', None, rahul),
+                         'Rahul (Slack, no account) in #support')  # fmt: skip
+        self.assertEqual(started_by(AgentTurn(origin='Teams channel'), 'trigger', None, nishit),
+                         'Nishit (Teams, no account) in Teams channel')  # fmt: skip
 
     def test_people_sums_this_workspace_s_agents_per_person_and_nothing_else(self):
         a = self.agent['id']
@@ -196,7 +250,7 @@ class PeopleReportTests(UsageCase):
                                            'provider': 'openrouter', 'model': 'acme/m:free'}).json()  # fmt: skip
         self.row(a, '1', invoked_by=self.user, via='app')
         self.row(other['id'], '2', invoked_by=self.user, via='extension')
-        self.row(a, '0.5', invoker_name='Nishit', invoker_email='n@acme.io', via='slack')
+        self.row(a, '0.5', person=self.outsider('U1', 'Nishit', 'n@acme.io'), via='slack')
         self.row(self.elsewhere('Away')['id'], '9', invoked_by=self.user, via='app')
         r = self.client.get('/api/agents/usage/people/?days=7&tz=Asia/Kolkata')
         self.assertEqual(r.status_code, 200, r.content)
@@ -212,7 +266,7 @@ class PeopleReportTests(UsageCase):
                          ('Nishit', 'n@acme.io', ['slack']))  # fmt: skip
 
     def test_a_plain_member_sees_no_one_s_usage_per_person(self):
-        self.row(self.agent['id'], '1', invoked_by=self.user, invoker_email='a@t.com', via='app')
+        self.row(self.agent['id'], '1', invoked_by=self.user, via='app')
         member = User.objects.create_user('plain', 'p@t.com', 'pw')
         WorkspaceMembership.objects.create(
             workspace_id=self.project.workspace_id, user=member,
@@ -225,21 +279,3 @@ class PeopleReportTests(UsageCase):
 
     def test_people_refuses_a_range_it_does_not_offer(self):
         self.assertEqual(self.client.get('/api/agents/usage/people/?days=3').status_code, 400)
-
-
-@tag('desktop')
-class BackfillTests(PersonCase):
-    def test_old_rows_get_their_person_and_via_from_the_turn(self):
-        app = self.run_of(Source.APP, sent_by=self.user)
-        slack = self.run_of(Source.SLACK, {'user': 'U1'}, {'user': 'UB', 'app': 'B1'},
-                            source='trigger', session=2)  # fmt: skip
-        gone = self.run_of(Source.APP, sent_by=self.user, session=3)
-        AgentUsage.objects.update(invoked_by=None, invoker_name='', invoker_email='',
-                                  invoker_ref='', via='')  # fmt: skip
-        AgentUsage.objects.filter(pk=gone.pk).update(turn=None)
-        importlib.import_module('devtools.migrations.0223_agent_usage_invoker').backfill(apps, None)
-        self.assertEqual(self.person(AgentUsage.objects.get(pk=app.pk)),
-                         (self.user.pk, 'agents-u', 'a@t.com', '', Via.APP))  # fmt: skip
-        self.assertEqual(self.person(AgentUsage.objects.get(pk=slack.pk)),
-                         (None, '', '', 'U1', Via.SLACK))  # fmt: skip
-        self.assertEqual(self.person(AgentUsage.objects.get(pk=gone.pk)), (None, '', '', '', ''))

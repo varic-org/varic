@@ -9,6 +9,7 @@ codebase and to Django (migrations reference app_label.ModelName, not the module
 from .accounts import (
     EmailVerification,
     GitHubAccount,
+    OutsidePerson,
     Workspace,
     WorkspaceCredential,
     WorkspaceDomain,
@@ -74,6 +75,7 @@ __all__ = [
     'ExtensionVerdict',
     'Feedback',
     'GitHubAccount',
+    'OutsidePerson',
     'IssueFingerprint',
     'IssueLink',
     'PullRequestComment',

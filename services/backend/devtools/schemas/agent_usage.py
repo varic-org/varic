@@ -44,6 +44,9 @@ class UsageBySource(Schema):
 class UsageByPerson(Schema):
     person: str
     email: str
+    kind: str
+    via: str
+    vouched: bool
     runs: int
     cost_usd: float | None
     tokens: int

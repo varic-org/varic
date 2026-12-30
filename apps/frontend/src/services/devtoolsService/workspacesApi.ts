@@ -3,7 +3,7 @@ import api from '../axios'
 import type { ChatGptLogin, ChatGptLoginState } from '../agentsLocalService'
 import type { CredentialCheck } from './credentialTypes'
 import { seedCsrf } from './authApi'
-import type { InviteBatch, InvitePreview, NamingPreview, NamingTemplates, Workspace, WorkspaceKeys, WorkspaceRoster, WorkspaceSearchResult } from './projectTypes'
+import type { InviteBatch, InvitePreview, NamingPreview, NamingTemplates, OutsideLinkedFilter, OutsidePerson, Workspace, WorkspaceKeys, WorkspaceRoster, WorkspaceSearchResult } from './projectTypes'
 
 /** Settings › About's network groups (R797). Admin only; anyone else gets 404. */
 export const serverNetworkPath = (workspaceId: number) => `/api/devtools/workspaces/${workspaceId}/server-network/`
@@ -141,6 +141,15 @@ export const workspacesApi = {
     seedCsrf()
       .then(() => api.post(`/api/devtools/invitations/${encodeURIComponent(token)}/join/`, { password }, { skipAuthRedirect: true }))
       .then(r => r.data as Workspace),
+  // Admin only (403 otherwise). Filtering is the server's: q matches name or email.
+  outsidePeople: (id: number, { q, linked }: { q: string; linked: OutsideLinkedFilter }): Promise<OutsidePerson[]> =>
+    api.get(`/api/devtools/workspaces/${id}/outside-people/`, { params: { ...(q ? { q } : {}), ...(linked ? { linked } : {}) } })
+      .then(r => (r.data as RawOutsidePerson[]).map(outsidePerson)),
+  linkOutsidePerson: (id: number, personId: number, userId: number): Promise<OutsidePerson> =>
+    api.post(`/api/devtools/workspaces/${id}/outside-people/${personId}/link/`, { user_id: userId }).then(r => outsidePerson(r.data)),
+  // Sticks: an unlinked person is not matched by email again on their next message.
+  unlinkOutsidePerson: (id: number, personId: number): Promise<OutsidePerson> =>
+    api.post(`/api/devtools/workspaces/${id}/outside-people/${personId}/unlink/`).then(r => outsidePerson(r.data)),
   // Reversible, unlike removeWorkspaceMember — that difference is the whole point of
   // having both. Admin only; 409 on the last owner. The returned row describes the
   // SUSPENDED member, not the caller's own standing, so refetch the roster instead
@@ -151,4 +160,10 @@ export const workspacesApi = {
   // worth alarming about; refetch and re-render.
   restoreMember: (id: number, userId: number): Promise<Workspace> =>
     api.post(`/api/devtools/workspaces/${id}/members/${userId}/restore/`).then(r => r.data as Workspace),
+}
+
+// The server names the linked member `member: {user_id, name, email}`; the UI reads `user`.
+type RawOutsidePerson = Omit<OutsidePerson, 'user'> & { member: { user_id: number; name: string; email: string } | null }
+function outsidePerson({ member, ...rest }: RawOutsidePerson): OutsidePerson {
+  return { ...rest, user: member ? { id: member.user_id, name: member.name, email: member.email } : null }
 }

@@ -5,6 +5,7 @@ import { EmptyState } from '../../../design-system/components/EmptyState'
 import AddPeopleModal from './AddPeopleModal'
 import { Person } from './Person'
 import { CopyInviteLink } from './CopyInviteLink'
+import { OutsidePeoplePane } from './OutsidePeoplePane'
 import { devtoolsService } from '../../../services'
 import { extractError } from '../../../utils/apiError'
 import { isFixedUserHost } from '../../../utils/runnerStatus'
@@ -67,8 +68,7 @@ function ListRow({ children, below }: { children: ReactNode; below?: ReactNode }
   )
 }
 
-type TabKey = 'members' | 'invitations'
-const TAB_ORDER: TabKey[] = ['members', 'invitations']
+type TabKey = 'members' | 'invitations' | 'outside'
 
 interface TeamsPaneProps {
   roster: WorkspaceRoster
@@ -100,7 +100,9 @@ export default function TeamsPane({ roster, meUserId, onChanged }: TeamsPaneProp
   // response overwrites the winner's.
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const tabRefs = useRef<Record<TabKey, HTMLDivElement | null>>({ members: null, invitations: null })
+  const tabRefs = useRef<Record<TabKey, HTMLDivElement | null>>({ members: null, invitations: null, outside: null })
+  // Outside people is admins only: a member never sees the tab.
+  const TAB_ORDER: TabKey[] = roster.is_admin ? ['members', 'invitations', 'outside'] : ['members', 'invitations']
 
   const act = (key: string, run: () => Promise<unknown>) => {
     setBusy(key)
@@ -138,8 +140,9 @@ export default function TeamsPane({ roster, meUserId, onChanged }: TeamsPaneProp
   const tabLabel: Record<TabKey, string> = {
     members: 'Members',
     invitations: 'Pending invitations',
+    outside: 'Outside people',
   }
-  const tabCount: Record<TabKey, number> = {
+  const tabCount: Partial<Record<TabKey, number>> = {
     members: roster.members.length,
     invitations: roster.invitations.length,
   }
@@ -244,7 +247,9 @@ export default function TeamsPane({ roster, meUserId, onChanged }: TeamsPaneProp
                 color={active ? 'accent.solid' : 'fg.muted'}
               >
                 {tabLabel[key]}
-                <Span color="fg.muted" fontWeight={400} ml="6px">{tabCount[key]}</Span>
+                {tabCount[key] !== undefined && (
+                  <Span color="fg.muted" fontWeight={400} ml="6px">{tabCount[key]}</Span>
+                )}
               </Text>
             </Box>
           )
@@ -398,6 +403,18 @@ export default function TeamsPane({ roster, meUserId, onChanged }: TeamsPaneProp
           </SettingsCard>
         )}
       </Box>
+
+      {roster.is_admin && (
+        <Box
+          role="tabpanel"
+          id="teams-panel-outside"
+          aria-labelledby="teams-tab-outside"
+          tabIndex={0}
+          hidden={tab !== 'outside'}
+        >
+          {tab === 'outside' && <OutsidePeoplePane key={roster.id} workspaceId={roster.id} roster={roster} />}
+        </Box>
+      )}
 
       <AddPeopleModal
         workspaceId={roster.id}

@@ -1,5 +1,6 @@
 from .email_verification import EmailVerification
 from .github_account import GitHubAccount
+from .outside_person import OutsidePerson
 from .workspace import Workspace
 from .workspace_credential import WorkspaceCredential
 from .workspace_domain import WorkspaceDomain
@@ -16,4 +17,5 @@ __all__ = [
     'WorkspaceInvite',
     'EmailVerification',
     'GitHubAccount',
+    'OutsidePerson',
 ]

@@ -13,7 +13,7 @@ from django.db.models.functions import TruncDate
 from llm_core.catalog.pricing import compute_cost_usd
 
 from . import agent_usage_people as people
-from . import chat_channels, hidden_words
+from . import chat_channels, hidden_words, outside_people
 from .models import AgentTurn, AgentUsage, ExtensionBuild
 
 log = logging.getLogger(__name__)
@@ -126,7 +126,7 @@ def started_by(turn: AgentTurn | None, source: str, viewer_id: int | None, perso
         return 'CLI'
     for name in (c.name for c in chat_channels.registry().values()):
         if said := re.match(CHAT.format(re.escape(name)), origin):
-            channel, who = said[1].strip(), (said[2] or person).strip()
+            channel, who = said[1].strip(), (person or said[2] or '').strip()
             return f'{who} in {channel}' if who else f'{name} {channel}'
     if turn and turn.sent_by and not turn.trigger:  # a person started it outside the app
         who = turn.sent_by
@@ -136,7 +136,10 @@ def started_by(turn: AgentTurn | None, source: str, viewer_id: int | None, perso
     if kind == 'schedule':
         return f'Schedule · {origin}' if origin else 'Schedule'
     if kind == 'webhook' or origin == 'webhook':
-        return 'Webhook' if origin in ('', 'webhook') else origin
+        said = '' if origin in ('', 'webhook') else origin
+        return ' · '.join(filter(None, (person, said))) or 'Webhook'
+    if person:
+        return f'{person} in {origin}' if origin else person
     return origin or ('A trigger' if source == 'trigger' else source)
 
 
@@ -206,7 +209,9 @@ def report(agent, days: int, tz: ZoneInfo, viewer=None) -> dict:
         return sorted(out, key=lambda g: -(g['cost_usd'] or 0))
 
     recent = list(
-        rows.select_related('turn__trigger', 'turn__sent_by').order_by('-ended_at')[:RECENT]
+        rows.select_related('turn__trigger', 'turn__sent_by', 'person__user').order_by('-ended_at')[
+            :RECENT
+        ]
     )
     why = failed_builds([u.turn_id for u in recent if u.turn_id])
     closed = hidden(through(agent, viewer), [u.turn for u in recent]) if viewer else {}
@@ -238,7 +243,7 @@ def report(agent, days: int, tz: ZoneInfo, viewer=None) -> dict:
              'outcome': outcome(u.turn, u.status, True) if u.turn_id in closed
              else build_outcome(why[u.turn_id]) if u.turn_id in why
              else outcome(u.turn, u.status),
-             'started_by': started_by(u.turn, u.source, viewer_id, u.invoker_name)}
+             'started_by': started_by(u.turn, u.source, viewer_id, outside_people.label(u.person))}
             for u in recent
         ],
     }  # fmt: skip

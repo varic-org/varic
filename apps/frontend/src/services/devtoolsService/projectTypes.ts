@@ -161,6 +161,26 @@ export interface Workspace {
   model: string
 }
 
+// Someone who asked an agent from outside Varic (a Slack or Teams user, a GitHub login, a
+// webhook caller), as GET /workspaces/{id}/outside-people/ lists them. Admin only.
+export interface OutsidePerson {
+  id: number
+  /** '' allowed: a GitHub login arrives as the name, a webhook may send only an email. */
+  name: string
+  /** 'slack' | 'teams' | 'github' | 'webhook', or another channel's own word. */
+  via: string
+  email: string
+  /** False for a webhook caller: nothing proves who sent it, so it can never be linked. */
+  vouched: boolean
+  /** The member their runs count under; null when unlinked. */
+  user: { id: number; name: string; email: string } | null
+  linked_how: '' | 'auto' | 'admin'
+  runs_30d: number
+  last_seen: string | null
+}
+
+export type OutsideLinkedFilter = '' | 'yes' | 'no'
+
 // GET /workspaces/{id}/ai-keys/: which providers the workspace holds a key for.
 export interface WorkspaceKeys {
   workspace: string
