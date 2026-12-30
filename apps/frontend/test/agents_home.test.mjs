@@ -258,3 +258,32 @@ test('a new agent’s setup: the question names it, starter lines append, Save a
   byText(h.tree, 'Button', /^Cancel$/).props.onClick()
   assert.equal(cancelled, 1)
 })
+
+test('a new agent’s name saves when the Name box loses focus; unchanged or blank does not, a refusal is said there', async () => {
+  const renamed = []
+  let refuse = false
+  const { AgentForm } = await load(`${DIR}AgentForm.tsx`, {
+    '../../../utils/apiError': { extractError: e => e.response?.data?.detail ?? 'failed' },
+  })
+  const h = mount(AgentForm, { agent: { id: 9, name: 'Untitled agent 3', instructions: '' }, details: true, onDetails() {}, onCancel() {},
+    onSave: async () => {}, onRename: async n => { if (refuse) throw { response: { data: { detail: 'Name taken.' } } }; renamed.push(n) } })
+  await h.settle()
+  const box = () => [...walk(h.tree)].find(n => n.props['aria-label'] === 'Name')
+  await box().props.onBlur()
+  assert.deepEqual(renamed, [], 'an unchanged name is not sent')
+  box().props.onChange({ target: { value: '  ' } })
+  h.flush()
+  await box().props.onBlur()
+  assert.deepEqual(renamed, [], 'a blank name is not sent')
+  box().props.onChange({ target: { value: ' Payroll digest ' } })
+  h.flush()
+  await box().props.onBlur()
+  await h.settle()
+  assert.deepEqual(renamed, ['Payroll digest'])
+  refuse = true
+  box().props.onChange({ target: { value: 'Digest' } })
+  h.flush()
+  await box().props.onBlur()
+  await h.settle()
+  assert.match(text(all(h.tree, 'Text').find(n => n.props.role === 'alert')), /Name taken\./)
+})

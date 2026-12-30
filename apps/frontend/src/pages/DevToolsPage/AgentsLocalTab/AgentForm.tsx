@@ -46,6 +46,8 @@ interface AgentFormProps {
   onDetails: () => void
   /** Saves its name and instructions; `start` also runs it once now. Throws what the server said. */
   onSave: (patch: { name: string; instructions: string }, start: boolean) => Promise<void>
+  /** Saves the name alone, when its box loses focus, so the setup can be left without losing it. */
+  onRename?: (name: string) => Promise<void>
   onCancel: () => void
   /** Create via AI: its panel, and the button that opens it (focus returns there). `applying`: it is
    *  filling the setup in, so nothing ends the setup until it is done. */
@@ -55,7 +57,7 @@ interface AgentFormProps {
   onChange?: (values: FormValues) => void
 }
 
-export function AgentForm({ agent, details, onDetails, onSave, onCancel, ai, fill, onChange }: AgentFormProps) {
+export function AgentForm({ agent, details, onDetails, onSave, onRename, onCancel, ai, fill, onChange }: AgentFormProps) {
   const [name, setName] = useState(fill?.name ?? agent.name)
   const [instructions, setInstructions] = useState(fill?.instructions ?? agent.instructions)
   useEffect(() => {
@@ -76,6 +78,14 @@ export function AgentForm({ agent, details, onDetails, onSave, onCancel, ai, fil
     catch (e) { setError(extractError(e, 'Could not save the agent.')) }
     finally { setBusy(false) }
   }
+  const named = useRef(agent.name)
+  const rename = async () => {
+    const next = name.trim()
+    if (!onRename || !next || next === named.current) return
+    setError('')
+    try { await onRename(next); named.current = next }
+    catch (e) { setError(extractError(e, 'Could not save the name.')) }
+  }
   return <>
     <Flex align="center" gap="10px" pl="32px" pr="24px" h="60px" flexShrink={0} borderBottomWidth="1px" borderColor="border.subtle">
       <Text as="h1" fontSize="20px" fontWeight={600} letterSpacing="-0.01em">Set up</Text>
@@ -90,7 +100,7 @@ export function AgentForm({ agent, details, onDetails, onSave, onCancel, ai, fil
       <Box maxW="720px" mx="auto">
         <Flex as="label" align="center" gap="10px" fontSize="12.5px" fontWeight={600} color="fg.muted">Name
           <Input aria-label="Name" flex="1" maxW="320px" h="32px" fontSize="14px" fontWeight={500} placeholder="Name it" value={name} disabled={busy}
-            onChange={e => setName(e.target.value)} /></Flex>
+            onChange={e => setName(e.target.value)} onBlur={() => rename()} /></Flex>
         <Text as="h2" mt="24px" mb="6px" fontSize="24px" fontWeight={600} letterSpacing="-0.01em">{question}</Text>
         <Text mb="14px" fontSize="13.5px" color="fg.muted">The goal, the limits, how to report back.</Text>
         <Textarea ref={area} aria-label={question} rows={10} w="100%" borderRadius="10px" px="16px" py="14px" fontSize="15px" lineHeight="1.6"

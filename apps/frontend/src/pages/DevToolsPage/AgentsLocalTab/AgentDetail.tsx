@@ -143,6 +143,7 @@ export function AgentDetail({ agent, agents, failed, onTriggersChanged, onFlipTr
         onBack={() => go('chats')} onNew={() => go('chats')} onTrigger={id => onTrigger(id)} onRefresh={onRefresh} />
 
   const form = settingUp && <AgentForm agent={agent} details={details} onDetails={toggleDetails} onSave={settingUp.onSave} onCancel={settingUp.onCancel}
+    onRename={async n => onSaved(await service.updateAgent(agent.id, { name: n }))}
     ai={{ open: aiOpen, applying: aiChat.applying, button: aiButton, onToggle: () => aiOpen ? closeAi() : setAiOpen(true) }} fill={fill} onChange={v => { typed.current = v; writeSaved(agent.id, { form: v }) }} />
   const inspector = <Inspector agent={agent} triggers={triggers} agents={agents} failed={failed} onTriggersChanged={onTriggersChanged} onFlipTrigger={onFlipTrigger} onRun={onRun} providers={providers} health={health} setup={setup} checked={checked} isNew={isNew}
     onCheck={check} onSaved={onSaved} onInstructions={() => into('instructions')} onTriggers={() => onTrigger(null)}
