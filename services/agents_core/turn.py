@@ -17,6 +17,7 @@ from pathlib import Path
 from llm_core.runtime.scrub import sanitize_error
 
 from . import (
+    app_env,
     browser,
     events,
     git_identity,
@@ -56,7 +57,7 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
     the sandbox on fails rather than run on the host (sandbox.open_box); `boxed()` is told
     when it got a sandbox. `tools`: (handler(tool, input) -> text, groups) for Varic's own tools (varic_tools.py).
     `trace`: a guarded trace.TurnTrace, told of each model call and tool call, and the end."""
-    secrets = [*login.secrets, *([gate] if gate else [])]
+    secrets = [*login.secrets, *([gate] if gate else []), *app_env.secrets(agent.get('app_env'))]
     status, final, error, usage, text, given = 'done', '', None, {}, '', None
     asked = spoke = False
     model = agent.get('model') or ''
@@ -137,6 +138,7 @@ def run(agent, prompt, login, harness, home, sink, *, resume=None, gate=None, na
             env = {**env, 'PATH': os.pathsep.join([tools_bin, env.get('PATH', '')])}
         if not box:
             env = {**env, **git_identity.env(agent['workdir'], env)}
+            env = {**env, **app_env.under(agent.get('app_env'), env)}
         if box:
             args, env = box.wrap(args, {**env, **box.login.env}, agent, home, f'varic-agent-{name}')
             sink.step('status', 'sandbox', {'message': f'Running in a {box.rt.name} sandbox.'})

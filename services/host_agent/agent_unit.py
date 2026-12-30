@@ -9,6 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from agents_core import (
+    app_env,
     background,
     browser,
     events,
@@ -164,7 +165,8 @@ def _turn(cfg, spec, pipe, runtime, local=False):
     chat = Path(workdir, worktrees.DIR, f'{spec["agent_id"]}-{spec["session"]}')
     if spec.get('start') and spec.get('github_token') and not chat.exists():
         _fetch(workdir, spec['start'], spec['github_token'])
-    agent, tree = worktrees.use(agent, spec['session'], sink, required)
+    own_envs = bool(local and spec.get('folder') and spec.get('checkpoint'))
+    agent, tree = worktrees.use(agent, spec['session'], sink, required, own_envs)
     if spec.get('checkpoint') and not tree:
         raise RuntimeError(NO_TREE)
     marks = bool(tree and spec.get('checkpoint'))
@@ -181,7 +183,11 @@ def _turn(cfg, spec, pipe, runtime, local=False):
     memory.prepare(mem, home, spec.get('memory'))
     told = memory.brief(mem, home, fresh=not resume, boxed=agent.get('sandbox', True),
                         steady=bool(spec.get('checkpoint')))  # fmt: skip
-    agent = {**agent, 'memory': str(mem), 'steps': bool(marks),
+    given, left = app_env.split(spec.get('app_env'), login.harness)
+    if said := app_env.said(given, left):
+        sink.step('status', 'environment', {'message': said})
+    told = '\n\n'.join(filter(None, [told, app_env.brief(given)]))
+    agent = {**agent, 'memory': str(mem), 'steps': bool(marks), 'app_env': given,
              'instructions': '\n\n'.join(filter(None, [agent.get('instructions'), told]))}  # fmt: skip
     sink.gate = Gate(agent.get('rules'), sink.step)
     sink.gate.auto = spec.get('auto')

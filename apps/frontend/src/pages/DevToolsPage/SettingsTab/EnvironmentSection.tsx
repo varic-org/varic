@@ -124,14 +124,16 @@ function EnvironmentSection({
         /* A project on this computer: setup is what is handed these
            (`host_agent/setup_unit_local`). */
         <Text textStyle="bodySmall" color="fg.muted" mb="18px" lineHeight="1.5">
-          The variables setup uses to get your app running on this computer — database URLs, API
-          keys, feature flags. They{'’'}re stored encrypted on this computer and never shown again after you save, so
+          The variables your app needs to run on this computer — database URLs, API keys, feature
+          flags. Setup and the AI in your workstreams use them, and the AI can read the values, so
+          use test keys. They{'’'}re stored encrypted on this computer and never shown again after you save, so
           keep your own copy.
         </Text>
       ) : (
       <Text textStyle="bodySmall" color="fg.muted" mb="18px" lineHeight="1.5">
-        The variables your app needs to run — database URLs, API keys, feature flags. varic passes
-        them to your app when it runs. They{'’'}re encrypted at rest and never shown again
+        The variables your app needs to run — database URLs, API keys, feature flags. Setup
+        and the AI in this project{'’'}s workstreams use them, and the AI can read the values, so use
+        test keys. They{'’'}re encrypted at rest and never shown again
         after you save, so keep your own copy.
       </Text>
       )}
@@ -235,7 +237,7 @@ function EnvironmentSection({
                 rows={6}
                 spellCheck={false}
                 fontFamily="mono"
-                placeholder={'DATABASE_URL=postgres://…\nSTRIPE_KEY=sk_live_…\nFEATURE_NEW_UI=true'}
+                placeholder={'DATABASE_URL=postgres://…\nSTRIPE_KEY=sk_test_…\nFEATURE_NEW_UI=true'}
                 value={draft}
                 onChange={e => setDraft(e.target.value)}
                 disabled={saving}

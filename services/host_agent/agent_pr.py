@@ -21,6 +21,7 @@ import os
 import shutil
 import tempfile
 
+from agents_core import worktree_git
 from agents_core.rules import varic_name
 
 from . import executor_git as git
@@ -124,6 +125,10 @@ def push(folder: str, repo: str, branch: str, token: str) -> str:
     """HEAD of `folder` pushed to `repo`'s `branch`; its sha."""
     if not os.path.exists(os.path.join(folder, '.git')):
         raise git.GitError('notgit', 'Your folder is not a git repository.')
+    if held := worktree_git.leaked(folder):
+        raise git.GitError(
+            'secret', f'the commits hold {", ".join(held)}, a private env file. Take it out first.'
+        )
     branch = git.rev(branch)
     tmp = tempfile.mkdtemp(prefix='varic-pr-')
     try:

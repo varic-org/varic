@@ -77,6 +77,17 @@ def enter(repo, name, *, boxed, required=True, note=_quiet, start=()):
     return tree
 
 
+def envs(repo, tree, *, boxed, required=True):
+    """Bring the person's own env files into the chat's worktree (`worktree_git.envs`). -> the
+    names copied; git runs only when a file there differs from the project folder's."""
+    repo, tree = Path(repo), Path(tree)
+    digest = worktree_git._digest
+    if all(digest(f) in ('', digest(tree / f.name)) for f in repo.glob('.env*')):
+        return []
+    with _LOCK:
+        return _run(_box(boxed, required, _quiet), 'envs', repo, tree.name)
+
+
 def leave(repo, tree, *, boxed, required=True):
     """After a run: remove a worktree with nothing in it. -> None when removed, else why kept."""
     with _LOCK:
@@ -123,9 +134,10 @@ def _say(sink, message):
     sink.step('status', 'worktree', {'message': message})
 
 
-def use(agent, chat, sink, required=True):
+def use(agent, chat, sink, required=True, own_envs=False):
     """(agent working in the chat's worktree, the tree) when the chat asked for one; else
-    (agent, None). Both planes call it around a turn; `required` as for the turn's sandbox."""
+    (agent, None). Both planes call it around a turn; `required` as for the turn's sandbox.
+    `own_envs`: the folder is the person's own, so its env files come along (`envs`)."""
     if not agent.get('worktree'):
         return agent, None
     try:
@@ -139,7 +151,20 @@ def use(agent, chat, sink, required=True):
         _say(sink, 'Not a git repository: working in the folder itself.')
         return agent, None
     _say(sink, f'Working in its own worktree: {DIR.as_posix()}/{tree.name}.')
+    if own_envs:
+        _bring(agent, tree, sink, required)
     return {**agent, 'workdir': str(tree), 'mount': agent['workdir']}, tree
+
+
+def _bring(agent, tree, sink, required):
+    """Says each env file copied by name; a copy that fails never stops the turn."""
+    try:
+        names = envs(agent['workdir'], tree, boxed=agent.get('sandbox', True), required=required)
+    except Exception as exc:
+        _say(sink, f"Could not copy the project's env files: {sanitize_error(exc)}")
+        return
+    if names:
+        _say(sink, f'Copied from the project folder, and never committed: {", ".join(names)}.')
 
 
 def tidy(agent, tree, sink, required=True, quiet=False):

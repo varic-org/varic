@@ -33,6 +33,7 @@ from . import (
     rules_file,
     workstream_chat,
 )
+from .cage.scrubbed_env import user_app_env
 from .extension import agent as extension_agent
 from .models import AgentStep, AgentTurn, HostWork
 
@@ -256,6 +257,8 @@ def spec(work: HostWork) -> dict:
     return {
         'turn_id': turn.id, 'agent_id': agent.id, 'session': turn.session,
         'source': turn.source, 'checkpoint': builds,
+        # The workstream's own turns only: any other agent may answer someone outside the project.
+        'app_env': user_app_env(project) if builds else {},
         'start': workstream_chat.forks_from(agent, turn.session) if builds else [],
         'checkpoint_message': workstream_chat.step_message(turn) if builds else ' '.join(turn.prompt.split())[:120],
         # A native session holds the past unmasked: someone who may not see it starts anew.

@@ -1,5 +1,7 @@
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -124,6 +126,70 @@ def _hooks(repo, tree):
         shutil.copy2(repo / name, tree / name, follow_symlinks=False)
 
 
+#: The person's own env files, at the top of the project only.
+ENV_FILE = re.compile(r'\.env(\.[\w-]+)*')
+ENV_FILES = (':(glob).env', ':(glob).env.*')
+
+
+def _digest(path):
+    if path.is_symlink() or not path.is_file():
+        return ''
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _copied(tree):
+    """The env files Varic copied into the chat's worktree: {name: digest of the copy}."""
+    try:
+        return json.loads(_meta(tree).joinpath('varic-env').read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def envs(repo, name):
+    """Copy the env files the person's git ignores (`.env`, `.env.local`) into the chat's
+    worktree, so its app starts as it does in the project folder. A file the branch has, or one
+    the chat made or changed, is left alone. -> the names copied now."""
+    repo = Path(repo)
+    tree = repo / DIR / name
+    found = git(repo, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--',
+                *ENV_FILES).split('\0')  # fmt: skip
+    tracked = git(tree, 'ls-files', '-z', '--', *ENV_FILES).split('\0')
+    had, new = _copied(tree), []
+    for file in found:
+        if not ENV_FILE.fullmatch(file) or file in tracked:
+            continue
+        theirs, there = _digest(repo / file), os.path.lexists(tree / file)
+        ours = there and _digest(tree / file)
+        if not theirs or ours == theirs or (there and ours != had.get(file)):
+            continue
+        # Recorded first: a copy is never in the worktree without being known as one.
+        _meta(tree).joinpath('varic-env').write_text(json.dumps(had | {file: theirs}))
+        had[file] = theirs
+        shutil.copy2(repo / file, tree / file, follow_symlinks=False)
+        new.append(file)
+    return new
+
+
+def _keep_out(tree, before):
+    """No copied env file is saved: not one added by force, nor one in a commit the chat made
+    since `before` (those commits become part of the step, without it)."""
+    names = list(_copied(tree))
+    if not names:
+        return
+    if git(tree, 'log', '--full-history', '--format=%H', f'{before}..HEAD', '--', *names):
+        git(tree, 'reset', '--quiet', '--soft', git(tree, 'merge-base', before, 'HEAD'))
+    git(tree, 'rm', '--quiet', '--cached', '--force', '--ignore-unmatch', '--', *names)
+
+
+def leaked(tree):
+    """The copied env files that are in the chat's commits, which are then not to be pushed."""
+    tree = Path(tree)
+    names = _copied(tree)
+    base = names and _meta(tree).joinpath('varic-base').read_text().strip()
+    return [n for n in names
+            if git(tree, 'log', '--full-history', '--format=%H', f'{base}..HEAD', '--', n)]  # fmt: skip
+
+
 def leave(repo, name, host=''):
     """Remove the worktree, and its branch varic/<name>, when neither holds anything past the
     base, not even an ignored file. -> None when removed, else why it was kept. Anything
@@ -144,8 +210,11 @@ def leave(repo, name, host=''):
     if meta.joinpath('modules').exists():
         return 'it has a submodule checked out'
     # `-uall` even when the repo sets status.showUntrackedFiles=no, which would list nothing
-    if git(tree, 'status', '--porcelain', '--ignored', '--untracked-files=all',
-           '--ignore-submodules=all'):  # fmt: skip
+    left = git(tree, 'status', '--porcelain', '--ignored', '--untracked-files=all',
+               '--ignore-submodules=all').splitlines()  # fmt: skip
+    ours = {f'{s} {n}' for n, d in _copied(tree).items() if _digest(tree / n) == d
+            for s in ('!!', '??')}  # fmt: skip
+    if set(left) - ours:
         return 'it has files that are not committed'
     # a file marked assume-unchanged (lower case) or skip-worktree (S) hides its edits from status
     if any(f[:1].islower() or f[:1] == 'S' for f in git(tree, 'ls-files', '-v').splitlines()):
@@ -220,7 +289,7 @@ JUNK = ('__pycache__/', '*.py[cod]', '.pytest_cache/', '.mypy_cache/', '.ruff_ca
 
 def _left_out(tree):
     """git options that leave out of every step what is never the chat's work: what tools leave
-    behind (`JUNK`), a link the chat made to something outside its worktree (the project's
+    behind (`JUNK`), the env files copied in (`envs`), a link the chat made to something outside its worktree (the project's
     installed dependencies), and what the person's own git ignores everywhere. Kept with this
     chat's git data, so it holds for this chat alone."""
     root, meta = tree.resolve(), _meta(tree)
@@ -230,7 +299,7 @@ def _left_out(tree):
         own = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'git' / 'ignore'
     lines = own.read_text(errors='replace').splitlines() if own.is_file() else []
     file = meta / 'varic-exclude'
-    file.write_text('\n'.join([*lines, *JUNK]) + '\n')
+    file.write_text('\n'.join([*lines, *JUNK, *(f'/{n}' for n in _copied(tree))]) + '\n')
     out = ('-c', f'core.excludesFile={file}')
     names = git(tree, *out, 'ls-files', '-z', '--others', '--exclude-standard').split('\0')
     links = []
@@ -267,7 +336,9 @@ def step(repo, name, message):
     before = (last if last.exists() else meta / 'varic-base').read_text().strip()
     _inner(tree, out)
     git(tree, *out, 'add', '-A')
-    if git(tree, *out, 'status', '--porcelain'):
+    _keep_out(tree, before)
+    ours = [f':(exclude){n}' for n in _copied(tree)]
+    if git(tree, *out, 'status', '--porcelain', *(['--', '.', *ours] if ours else [])):
         git(tree, *WHO, 'commit', '--quiet', '--no-verify', '-m', message[:200] or 'Varic step')
     return _saved(tree, before)
 
@@ -299,7 +370,14 @@ def _back(tree, start):
         git(tree, 'reset', '--hard', start)
 
 
-OPS = {'enter': enter, 'leave': leave, 'branches': branches, 'step': step, 'undo': undo}
+OPS = {
+    'enter': enter,
+    'envs': envs,
+    'leave': leave,
+    'branches': branches,
+    'step': step,
+    'undo': undo,
+}
 
 if __name__ == '__main__':
     op, *args = sys.argv[1:]

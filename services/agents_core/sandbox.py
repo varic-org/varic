@@ -13,7 +13,7 @@ from credentials_core import private_reach
 from setup_core import cage_argv
 from setup_engine import container
 
-from . import git_identity, memory, proxy, sandbox_net
+from . import app_env, git_identity, memory, proxy, sandbox_net
 from .login import OPENROUTER, Login
 from .proc import FLAGS
 
@@ -398,6 +398,7 @@ class Box:
                     '--env',
                     f'GIT_CONFIG_VALUE_{i}={value}',
                 ]
+        inner |= app_env.under(agent.get('app_env'), inner)
         argv += [x for k in inner for x in ('--env', k)]
         outer = {k: v for k, v in os.environ.items() if k.upper() in CLI_ENV}
         return argv + [self.tag, *[swap(a) for a in args]], outer | inner

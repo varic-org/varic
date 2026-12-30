@@ -19,7 +19,15 @@ from .. import (
     workstream_chat,
 )
 from ..factories import attach_box, give_anthropic, mkproject
-from ..models import Agent, AgentStep, AgentTurn, HostWork, RunSession, WorkerHost
+from ..models import (
+    Agent,
+    AgentStep,
+    AgentTurn,
+    HostWork,
+    ProjectCredential,
+    RunSession,
+    WorkerHost,
+)
 from .workstream_chat_case import API, PR, ChatCase, _Resp
 
 
@@ -64,6 +72,22 @@ class ChatBuiltWorkstream(ChatCase):
         self.assertEqual(spec['start'][0], stream['base_branch'])
         self.assertEqual(spec['folder'], str(self.repo))
 
+    def test_only_a_workstreams_turn_gets_the_projects_variables(self):
+        cred, _ = ProjectCredential.objects.get_or_create(project=self.project)
+        cred.app_env = {'DATABASE_URL': 'postgres://x'}
+        cred.save()
+        build = self.create().json()['build']
+        agent = Agent.objects.get(pk=build['agent_id'])
+        source = agents_inbox.Source.APP
+        turn = agents_inbox.post(source, agent=agent, session=build['session'], text='go').turn
+        self.assertEqual(agents_box.spec(turn.work)['app_env'], {'DATABASE_URL': 'postgres://x'})
+        plain = Agent.objects.create(workspace=self.project.workspace, project=self.project,
+                                     name='Helper', provider='anthropic', model=agent.model)  # fmt: skip
+        other = agents_inbox.post(
+            source, agent=Agent.objects.get(pk=plain.pk), session=None, text='go'
+        ).turn
+        self.assertEqual(agents_box.spec(other.work)['app_env'], {})
+
     def test_a_cloud_project_builds_by_chat_in_the_sandbox(self):
         other = mkproject(owner=self.user, name='Cloud', github_repo='o/cloud')
         give_anthropic(other, validated=True)
@@ -85,6 +109,7 @@ class ChatBuiltWorkstream(ChatCase):
         job = self.job()
         self.assertEqual((job.params['workstream']['repo'], job.params['workstream']['local']),
                          ('o/cloud', False))  # fmt: skip
+        self.assertNotIn('app_env', agents_box.spec(job))
         spec = agents_box.spec(job)
         self.assertEqual((spec['agent'], spec['push_token'], spec['folder']),
                          ({'sandbox': True}, 'ghs_x', ''))  # fmt: skip

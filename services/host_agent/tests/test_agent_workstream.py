@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from agents_core import worktree_git
-from host_agent import agent_unit, config, workstream_unit
+from host_agent import agent_pr, agent_unit, config, workstream_unit
 from host_agent import executor_git as git
 
 from .test_agent_pr import _sh
@@ -199,6 +199,39 @@ class ChatTurnTests(unittest.TestCase):
         self.assertIn('+a', saved['files'][0]['patch'])
         tree = Path(self.repo) / worktree_git.DIR / '3-1'
         self.assertEqual(_sh(tree, 'log', '-1', '--format=%s').strip(), 'add a')
+
+    def test_a_workstreams_turn_gets_the_projects_env_files_and_variables(self):
+        Path(self.repo, '.git', 'info', 'exclude').write_text('.env.local\n')
+        Path(self.repo, '.env.local').write_text('A=file-value\n')
+        cfg = config.Config(url='https://v', token='t' * 8, name='b', workspace_root=self.root)
+        agent = {'name': 'B', 'instructions': '', 'model': 'fake', 'provider': 'openrouter',
+                 'effort': '', 'tools': ['read'], 'network': True, 'rules': [], 'sandbox': False,
+                 'worktree': True}  # fmt: skip
+        spec = {'turn_id': 7, 'agent_id': 3, 'project_id': 1, 'session': 1, 'prompt': 'go',
+                'history': [], 'agent': agent, 'login': {'provider': 'openrouter', 'key': 'sk-or-x'},
+                'github_repo': '', 'github_token': '', 'folder': self.repo, 'checkpoint': True,
+                'app_env': {'DB_PASSWORD': 'settings-value', 'NODE_OPTIONS': '-r evil'}}  # fmt: skip
+        seen = {}
+
+        def turn(agent, *args, **kw):
+            seen.update(agent, file=Path(agent['workdir'], '.env.local').read_text())
+            return 'done', 'ok', '', {}
+
+        client = FakeClient(spec)
+        with mock.patch.object(agent_unit.turn, 'run', side_effect=turn):
+            payload = agent_unit.run(cfg, client, {'work_id': 5}, runtime=None, local=True)
+        self.assertEqual(seen['file'], 'A=file-value\n')
+        self.assertEqual(seen['app_env'], {'DB_PASSWORD': 'settings-value'})
+        self.assertIn('DB_PASSWORD', seen['instructions'])
+        self.assertNotIn('settings-value', seen['instructions'])
+        self.assertEqual(payload['detail']['checkpoint'], {})
+
+    def test_a_commit_holding_a_copied_env_file_is_not_pushed(self):
+        with (
+            mock.patch.object(worktree_git, 'leaked', return_value=['.env.local']),
+            self.assertRaisesRegex(git.GitError, '.env.local'),
+        ):
+            agent_pr.push(self.repo, 'o/r', 'b', TOKEN)
 
     def test_a_clone_is_given_the_workstreams_branch_from_github_when_it_is_there(self):
         clone = tempfile.mkdtemp(prefix='clone-')

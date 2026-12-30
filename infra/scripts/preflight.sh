@@ -148,6 +148,8 @@ run "a post outside the agent's channel list asks first" "$PY" -m unittest \
   agents_core.tests.test_agents_posts
 run "an agent's sandbox reaches neither its machine nor another sandbox" "$PY" -m unittest \
   agents_core.tests.test_agents_sandbox_relay
+run "a workstream's app gets the project's env files and variables, and no commit does" "$PY" -m unittest \
+  agents_core.tests.test_agents_env
 
 # The database executor against a REAL Postgres (R383). `integrations/database/tests/test_live.py` proves what
 # the backend asks a driver to do; only a server proves the feature: the read-only session
