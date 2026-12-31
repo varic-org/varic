@@ -9,7 +9,7 @@ import { startsWhen } from '../AgentRailRow'
 import { setupNeeded } from '../AgentSetup'
 import { EXTENSION_LABEL, isExtensionBuilder } from '../extensionBuilder'
 import { GetAgentsRunning } from '../GetAgentsRunning'
-import { flagOf, homeSummary, rowLine, rowState, waitsOnYou } from '../homeRows'
+import { flagOf, homeSummary, rowLine, rowState, waitsOnYou, week } from '../homeRows'
 import { agentScope, scopeKey } from '../agentScope'
 import { stamp, triggerApp } from '../triggerPresentation'
 import { HomeRow } from './HomeRow'
@@ -45,7 +45,7 @@ export function Home({ agents, triggers, health, scope, triggerFailed, onOpen, o
     // General's own line also says what it is for; on its row only what starts it counts.
     const when = startsWhen({ ...a, name: '' }, by, bot)
     return { id: a.id, needsYou: !!flag, name: a.name, face: faceOf(a, by[0]), app: by[0] && triggerApp(by[0]),
-      label: isExtensionBuilder(a) ? EXTENSION_LABEL : undefined, line: rowLine(a, flag, when, steps), ...rowState(a, flag),
+      label: isExtensionBuilder(a) ? EXTENSION_LABEL : undefined, line: rowLine(a, flag, when, steps), ...rowState(a, flag), week: week(data.usage[a.id]),
       time: stamp(last && (last.ended_at ?? last.started_at)) }
   })
   const rank = (r: { needsYou: boolean; name: string }) => r.needsYou ? 0 : r.name === 'General' ? 1 : 2

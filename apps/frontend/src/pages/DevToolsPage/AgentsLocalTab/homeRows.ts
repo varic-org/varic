@@ -1,6 +1,6 @@
 // The Agents Home, from today's data alone: each agent's status and the line under its name, whether
-// it needs the person (failed, can't run, waiting on an approval), and the summary.
-import type { AgentStep, AgentTurn, LocalAgent } from '../../../services/agentsLocalTypes'
+// it needs the person (failed, can't run, waiting on an approval), its last 7 days, and the summary.
+import type { AgentStep, AgentTurn, AgentUsageReport, LocalAgent } from '../../../services/agentsLocalTypes'
 import type { Setup } from './AgentSetup'
 import { NEEDS_APPROVAL, outcome } from './runRows'
 import { pendingApprovals, stepLabel } from './turnPresentation'
@@ -55,6 +55,13 @@ export function rowState(agent: Pick<LocalAgent, 'working'> & { last_turn: Pick<
   const status = agent.last_turn?.status
   if (status === 'queued') return { state: 'queued', chip: 'Queued' }
   return { state: status === 'cancelled' ? 'stopped' : status ? 'done' : 'idle' }
+}
+
+/** The 7 daily bars and the success rate; null when not read, or with no runs to show. */
+export function week(usage: AgentUsageReport | null | undefined): { days: AgentUsageReport['daily']; pct: string; tip: string } | null {
+  if (!usage?.totals.runs) return null
+  const { runs, failed } = usage.totals
+  return { days: usage.daily, pct: `${Math.round((runs - failed) / runs * 100)}%`, tip: `Last 7 days: ${runs} ${runs === 1 ? 'run' : 'runs'}, ${failed} failed` }
 }
 
 /** "1 working · 2 need you"; nothing when neither. */

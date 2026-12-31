@@ -105,12 +105,13 @@ const homeModules = async service => ({
 const local = (id, name, more = {}) => ({ id, name, project_id: 2, workspace_id: 1, box_id: null, provider: 'anthropic', model: 'm', instructions: '',
   tools: [], working: 0, last_turn: null, proactive: '', proactive_tz: '', ...more })
 
+const usage = { totals: { runs: 8, failed: 2 }, daily: [{ date: '2026-12-14', runs: 8, failed: 2 }] }
 const template = (key, title, category, missing = []) => ({ key, title, blurb: `${title} blurb.`, category, needs: missing, missing,
   provider_gap: '', inputs: [], triggers: [], try_prompt: '', setup: '' })
 
 test('Home: what needs you first and why, General next, and what starts each', async () => {
   const steps = { 77: { steps: [step(1, 'approval', '', { id: 'x', text: 'git push' })] } }
-  const service = { getSteps: async id => steps[id], templates: never, providers: async () => [{ id: 'anthropic', label: 'Anthropic', harness: 'claude' }] }
+  const service = { usage: async id => id === 1 ? usage : { totals: { runs: 0, failed: 0 }, daily: [] }, getSteps: async id => steps[id], templates: never, providers: async () => [{ id: 'anthropic', label: 'Anthropic', harness: 'claude' }] }
   const { Home } = await load(`${DIR}Home/index.tsx`, await homeModules(service))
   const used = [], opened = []
   const agents = [local(1, 'Digest', { last_turn: turn('done') }), local(2, 'General'), local(5, 'Notes', { last_turn: turn('failed', { error: 'boom' }), template: 'release-notes' }),
@@ -132,6 +133,8 @@ test('Home: what needs you first and why, General next, and what starts each', a
   assert.deepEqual(seen(by.Lost), { face: 'chat', line: 'No OpenAI login', state: 'attention', chip: 'Can’t run' })
   assert.deepEqual(seen(by.General), { face: 'chat', line: 'Only when you message it', state: 'idle', chip: undefined })
   assert.deepEqual(seen(by.Digest), { face: 'schedule', line: 'Every day at 07:00', state: 'done', chip: undefined })
+  assert.deepEqual(by.Digest.week, { days: usage.daily, pct: '75%', tip: 'Last 7 days: 8 runs, 2 failed' })
+  assert.equal(by.General.week, null, 'no runs this week: no bars')
   all(h.tree, 'HomeRow').find(r => r.props.row.name === 'Fixer').props.onOpen()
   assert.deepEqual(opened, [3])
   const ready = all(h.tree, 'ReadyMade')[0].props
@@ -148,6 +151,26 @@ test('a row is named by its agent and its status, a calm one too', async () => {
   assert.equal(named({ state: 'done' }), 'Digest · Done 5m ago')
   assert.equal(named({ state: 'stopped' }), 'Digest · Stopped · 5m ago')
   assert.equal(named({ state: 'failed', chip: 'Failed' }), 'Digest · Failed')
+})
+
+test('a row shows its last 7 days as bars and a success rate, then how its last run ended', async () => {
+  const { HomeRow } = await load(`${DIR}Home/HomeRow.tsx`, {})
+  const row = { name: 'Digest', face: 'chat', line: '', time: '7:00 AM', state: 'done' }
+  const shown = more => mount(HomeRow, { row: { ...row, ...more }, tall: true, onOpen() {} }).tree
+  const tree = shown({ week: H.week(usage) })
+  assert.deepEqual(all(tree, 'DayBars')[0].props.days, usage.daily)
+  assert.match(text(tree), /75%/)
+  assert.equal(all(shown({ week: null }), 'DayBars').length, 0)
+})
+
+test('a row’s icon is the one the Add trigger menu shows, and each start has its own', async () => {
+  const kinds = await load(`${DIR}Inspector/triggerKinds.tsx`, {}), { KIND_ICON, KINDS } = kinds
+  const { HomeRow } = await load(`${DIR}Home/HomeRow.tsx`, { '../Inspector/triggerKinds': kinds })
+  const iconOf = face => all(mount(HomeRow, { row: { name: 'Digest', face, line: '', time: '', state: 'idle' }, tall: true, onOpen() {} }).tree, 'Flex')
+    .find(f => f.props.w === '44px').props.children
+  const name = icon => kind([icon].flat()[0])
+  for (const { kind: k } of KINDS) assert.equal(name(iconOf(k)), kind({ type: KIND_ICON[k] }), k)
+  assert.equal(new Set([...KINDS.map(k => k.kind), 'chat'].map(f => name(iconOf(f)))).size, KINDS.length + 1)
 })
 
 test('ready-made tiles: the logo of where each works, what is not set up, and Use again once in use', async () => {

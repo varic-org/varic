@@ -33,11 +33,11 @@ export const barsLabel = (days: AgentUsageReport['daily']) =>
 const HATCH = 'repeating-linear-gradient(135deg, transparent 0 2px, var(--chakra-colors-bg-canvas) 2px 3px)'
 
 /** A bar per day: finished on the bottom in green, failed on top in red and hatched, scaled to the busiest day. */
-export function DayBars({ days }: { days: AgentUsageReport['daily'] }) {
+export function DayBars({ days, h = 32, w = 10 }: { days: AgentUsageReport['daily']; h?: number; w?: number }) {
   const most = Math.max(1, ...days.map(d => d.runs))
-  const tall = (n: number) => `${Math.max(2, Math.round(n / most * 32))}px`
-  return <Flex align="flex-end" gap="4px" h="32px" role="img" aria-label={barsLabel(days)}>
-    {days.map(d => <Flex key={d.date} direction="column" justify="flex-end" gap="1px" w="10px" h="100%">
+  const tall = (n: number) => `${Math.max(2, Math.round(n / most * h))}px`
+  return <Flex align="flex-end" gap={`${Math.max(2, w / 2.5)}px`} h={`${h}px`} role="img" aria-label={barsLabel(days)}>
+    {days.map(d => <Flex key={d.date} direction="column" justify="flex-end" gap="1px" w={`${w}px`} h="100%">
       {d.failed > 0 && <Box h={tall(d.failed)} bg="danger.solid" bgImage={HATCH} borderRadius="1px" />}
       <Box h={d.runs - d.failed ? tall(d.runs - d.failed) : '2px'} bg={d.runs - d.failed ? 'success.solid' : 'border.default'} borderRadius="1px" />
     </Flex>)}

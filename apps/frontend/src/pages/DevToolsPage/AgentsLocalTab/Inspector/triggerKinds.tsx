@@ -1,11 +1,11 @@
 // What can start an agent, as the inspector's "Add trigger" menu lists it.
 import type { ReactElement } from 'react'
 import { Box, Flex, Menu, MenuContent, MenuItem, MenuTrigger, Text } from '@varic/ui'
-import { AtSign, Clock, Eye, GitPullRequest, MessageSquare, Plug, Sparkles, Split } from '@varic/ui/icons'
+import { AtSign, Clock, Eye, Filter, GitPullRequest, Plug, Sparkles, Split } from '@varic/ui/icons'
 import type { CardKind } from '../triggerConfig'
 import { SCHEDULED_CHECK } from '../threadParts'
 
-export const KIND_ICON = { schedule: Clock, mention: AtSign, match: MessageSquare, router: Split, webhook: Plug, github: GitPullRequest, watch: Eye, check: Sparkles }
+export const KIND_ICON = { schedule: Clock, mention: AtSign, match: Filter, router: Split, webhook: Plug, github: GitPullRequest, watch: Eye, check: Sparkles }
 
 /** `name`: the kind, as its card says it; `title`: the menu's line. */
 /** `apps`: the chat apps connected here ("Slack or Teams" when that is not known). */
