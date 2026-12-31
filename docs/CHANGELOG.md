@@ -16,15 +16,43 @@ Fixed, Removed, Security.
 
 ## Unreleased
 
+## 3.0.1 — 2026-12-31
+
+Agents that know who is asking, posts to Slack and Teams, and workstreams that get their settings
+
 ### Added
+- Agents can post their result to a Slack or Teams channel from any run, set in the agent's
+  Posts to.
+- Everyone who asks an agent from Slack or Teams without a Varic account is recorded as one
+  person. Admins see them under Teams & account, Outside people, and can link each to a member.
+- Workspace Settings, Privacy, chooses whether agents answer anyone in Slack and Teams or only
+  Varic members. Anyone is the default. Privacy moved there from Teams & account.
+- Workstreams get the variables saved in Settings, Environment. On a Local project, the
+  project's git-ignored `.env` files are copied into the workstream too, and never saved in a
+  step or pushed.
+- Databases are checked when you save them. An optional tick box requires a verified encrypted
+  connection to Postgres or MySQL.
 - Gemini Helium in every model picker, beside Gemini 4 Hydrogen, which stays Gemini's default.
 
 ### Changed
+- A run uses the access of the person who asked. A run nobody asked uses the access of the
+  person who built the agent. A source you cannot use shows "You don't have access to this
+  source" in the agent's settings.
+- When a source the asker cannot use was needed, the agent says so naming only its kind, such as
+  a database, and to ask a workspace admin.
+- The Agents page lists your agents above the ready-made ones, with each agent's last 7 days and
+  one icon per kind of start.
+- "Always allow" on an ssh command covers only read-only commands on that server. Every other
+  ssh command asks each time.
 - Claude Opus 5.6 and Sonnet 5.6 replace Opus 5.5 and Sonnet 5.5 in every model picker, at the
   same price. Saved choices of the old two move to the new ones. Sonnet's default reasoning level
   is now Medium.
 
 ### Fixed
+- My model connects to servers, such as an Amazon Bedrock gateway, that refuse a key sent twice
+  or answer a route they do not serve.
+- Run it now stays after an agent's first run, and skips a schedule just switched off.
+- A new agent's name is saved when its Name box loses focus.
 - Cached input on Gemini 4 Neon, Gemini 4 Hydrogen and Gemini 3.8 Flash is priced at Google's cached
   rate, not the full one. Gemini 3.8 Flash is priced at its new, doubled rate from January 1, 2027.
 - AI Chat's cost counts input the provider read from its cache at the cached rate, for OpenAI and
@@ -36,6 +64,9 @@ Fixed, Removed, Security.
   the title.
 - A new workstream opens on the project's model, an OpenRouter model or a typed model ID included.
   It asked for one to be chosen first.
+
+### Security
+- Each sandboxed agent run has its own network and cannot reach the machine it runs on.
 
 ## 3.0.0 — 2026-12-26
 
