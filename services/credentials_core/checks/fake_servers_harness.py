@@ -113,11 +113,19 @@ class FakeServer:
             raise httpx.ReadTimeout('slow', request=request)
         body = json.loads(request.content)
         if path == '/v1/messages' and self.messages:
-            return self._answer(body, chat=False, auth=request.headers.get('authorization', ''))
+            return self._answer(
+                body,
+                chat=False,
+                auth=request.headers.get('authorization') or request.headers.get('x-api-key', ''),
+            )
         if path == '/v1/chat/completions' and self.chat:
             if self.html:
                 return httpx.Response(200, html='<html><body>secret admin page</body></html>')
-            return self._answer(body, chat=True, auth=request.headers.get('authorization', ''))
+            return self._answer(
+                body,
+                chat=True,
+                auth=request.headers.get('authorization') or request.headers.get('x-api-key', ''),
+            )
         return httpx.Response(404, json={'error': 'not found'})
 
     def _get(self, path):

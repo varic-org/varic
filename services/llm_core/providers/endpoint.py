@@ -38,25 +38,28 @@ def _wire(api_key, base_url):
     resolved = _base_url('endpoint', base_url)
     if not resolved:
         raise VendorRefused('endpoint', NO_SERVER_CONNECTED)
-    headers = {'anthropic-version': '2023-06-01'}
-    if api_key:
-        # BOTH spellings, deliberately. The servers do not agree on which one they read:
-        # llama.cpp and LM Studio take `Authorization: Bearer`, LiteLLM keys its virtual
-        # key off the same header, vLLM takes either, and a true Anthropic-compatible
-        # proxy reads `x-api-key`. A server ignores the header it does not know, so
-        # sending both is the only shape that works without asking the user which
-        # flavour they run — and asking is a question most of them cannot answer.
-        headers['x-api-key'] = api_key
-        headers['Authorization'] = f'Bearer {api_key}'
     # No key at all is a normal, supported case (`keyless` in the registry row): a
     # llama-server started without --api-key wants no auth header, and sending an empty
     # one is a 401 on some of these servers rather than the no-op it looks like.
+    headers = {'anthropic-version': '2023-06-01'}
+    if api_key:
+        headers['x-api-key'] = api_key
+        # Until a connect names the wire, both spellings: a server that only speaks chat may
+        # read `Authorization` alone, and must answer 404 here, not 401, to be asked on chat.
+        if server_facts(resolved).get('wire') != _WIRE_MESSAGES:
+            headers['Authorization'] = f'Bearer {api_key}'
     return resolved, headers
+
+
+def _chat_headers(api_key):
+    """The chat wire's one key header. A server may refuse a request that names the key twice."""
+    return {'Authorization': f'Bearer {api_key}'} if api_key else {}
 
 
 #: The wire spelled as `serverprobe` spells it (a route name, never a vendor). Compared
 #: here, defined there; a test pins the two.
 _WIRE_CHAT = 'chat-completions'
+_WIRE_MESSAGES = 'messages'
 
 
 def _accepts(facts, name):
@@ -177,7 +180,7 @@ def _complete_endpoint(
             lambda extra: _streaming(url, True, lambda stream, more: wire_chat.complete(
                 'endpoint',
                 url + wire_chat.CHAT_PATH,
-                headers,
+                _chat_headers(api_key),
                 _wire_model(model),
                 system,
                 prompt,
@@ -253,7 +256,7 @@ def _round_endpoint(
             lambda extra: _streaming(url, True, lambda stream, more: wire_chat.round_(
                 'endpoint',
                 url + wire_chat.CHAT_PATH,
-                headers,
+                _chat_headers(api_key),
                 _wire_model(model),
                 messages,
                 tools,

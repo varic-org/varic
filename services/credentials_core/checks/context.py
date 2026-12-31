@@ -71,6 +71,9 @@ class Ctx:
         self.kit = kit
         self.requested_model = (model or '').strip()
         self.headers = serverprobe._headers(self.secret)
+        #: For the GET routes a server publishes its window on: they belong to neither wire,
+        #: so they keep both key headers after `headers` narrows to the wire's own.
+        self.read_headers = self.headers
         self.until = until if until is not None else bounded.deadline(serverprobe.TOTAL_BUDGET_S)
         self.cancelled = cancelled or (lambda: False)
         #: Told what the run is waiting on ('' when nothing): the panel shows it (E2).

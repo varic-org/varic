@@ -98,7 +98,7 @@ def _conversation(ctx):
     asked = {
         'label': '',
         'sent': f'POST {serverprobe.MESSAGES_PATH} (one-token message), then '
-        f'{serverprobe.CHAT_PATH} only if that route is absent',
+        f'{serverprobe.CHAT_PATH} only if that route is absent or does not answer with a message',
         'got': sentence or f'Answered on {wire_name(wire)}.',
         'status': None,
         'ms': None,
@@ -114,6 +114,7 @@ def _conversation(ctx):
         ok(serverprobe.MODEL)
         return fail(serverprobe.WIRE, NOT_A_REPLY, [asked])
     ctx.wire = wire
+    ctx.headers = serverprobe.key_headers(ctx.secret, wire)
     ok(serverprobe.MODEL)
     ok(serverprobe.WIRE, [asked])
     return out

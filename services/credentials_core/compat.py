@@ -89,11 +89,11 @@ _PROBE_PROMPT = 'Call the ping tool with the text hi.'
 _PROBE_MAX_TOKENS = 1500
 
 
-def measure(base_url, headers, models, until, listing=None, wire=''):
+def measure(base_url, headers, models, until, listing=None, wire='', read_headers=None):
     """The compatibility record for this server → `{'measured_at', 'models': {id: {...}}}`.
 
-    `headers` are the probe's own; `until` is the whole conversation's deadline; `listing` is
-    the parsed `/v1/models` body the probe already fetched, read here for vLLM's
+    `headers` are the wire's own, `read_headers` those for the window routes (else the same);
+    `until` is the whole conversation's deadline; `listing` is the parsed `/v1/models` body the probe already fetched, read here for vLLM's
     `max_model_len` so that route is never dialled twice. Each model's entry holds `tools`,
     `window`, `window_source`, `accepts`, `needs`, `needs_tokens`, `verdict`; anything the
     clock did not reach is absent, and absent is unknown."""
@@ -103,7 +103,7 @@ def measure(base_url, headers, models, until, listing=None, wire=''):
         if time.monotonic() >= until:
             break
         entry = {'tools': _tool_support(base_url, headers, model, until, chat)}
-        window, source, accepts = _window(base_url, headers, model, until, listing)
+        window, source, accepts = _window(base_url, read_headers or headers, model, until, listing)
         if chat:
             # THE LEVER THE MESSAGES WIRE LACKS (plan §8.6): on this wire the open-weight
             # servers take a thinking switch. Discovered per server, never assumed — the

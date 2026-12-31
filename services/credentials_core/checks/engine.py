@@ -237,7 +237,13 @@ def projection(ctx, stopped):
         try:
             measured = ctx.watched(
                 lambda: compat.measure(
-                    ctx.base_url, ctx.headers, others, ctx.until, listing=ctx.listing, wire=ctx.wire
+                    ctx.base_url,
+                    ctx.headers,
+                    others,
+                    ctx.until,
+                    listing=ctx.listing,
+                    wire=ctx.wire,
+                    read_headers=ctx.read_headers,
                 )
             )
             entries.update(measured['models'])

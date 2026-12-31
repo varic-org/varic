@@ -39,7 +39,7 @@ ROUTES = {
     'openrouter': Route(
         re.compile(r'v1/chat/completions'), ('authorization',), root='https://openrouter.ai/api'
     ),
-    # A model server reads one or the other (`llm_core.providers.endpoint._wire`). `llm_core`
+    # Each wire's own header, never both (`auth_headers`). `llm_core`
     # posts `<base>/v1/…`; pi's OpenAI SDK posts `<base>/chat/completions`.
     'endpoint': Route(
         re.compile(r'(v1/)?(messages|chat/completions)'),
@@ -61,10 +61,15 @@ def upstream_path(found: Route, path: str) -> str:
     return found.version + path.removeprefix(found.version) if found.version else path
 
 
-def auth_headers(found: Route, key: str) -> dict:
+def auth_headers(found: Route, key: str, path: str = '') -> dict:
+    """The key in the vendor's header. A route that opens both wires names two, and the path
+    picks one: a server may refuse a request that carries the key twice."""
     if not key:
         return {}
-    return {h: f'Bearer {key}' if h == 'authorization' else key for h in found.auth}
+    names = found.auth
+    if len(names) > 1:
+        names = ('authorization',) if path.endswith('chat/completions') else ('x-api-key',)
+    return {h: f'Bearer {key}' if h == 'authorization' else key for h in names}
 
 
 def query(found: Route, raw: str) -> str:

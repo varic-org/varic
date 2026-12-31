@@ -190,6 +190,10 @@ class Listing(NamedTuple):
 def connect(secret, base_url, headers, until, *, model=''):
     """`GET /v1/models` and what it means — the first half of the connect conversation."""
     answered = _get(MODELS_PATH, base_url, headers, until)
+    if secret and not isinstance(answered, str) and answered[0] in (401, 403):
+        # Some servers refuse a request that carries the key twice. Asked once more the way
+        # OpenAI-compatible clients spell it before the key is blamed.
+        answered = _get(MODELS_PATH, base_url, key_headers(secret, WIRE_CHAT), until)
     if isinstance(answered, str):
         return Listing(answered, stage=REACHABLE)
     status, body = answered
@@ -225,11 +229,21 @@ def connect(secret, base_url, headers, until, *, model=''):
     return Listing('', models=models, listed=listed, body=body, status=status)
 
 
+def key_headers(secret, wire):
+    """The headers a call on `wire` carries: the key in the ONE header that wire's own clients
+    send (the same one pi sends, which check 12 proves). A server may refuse a request that
+    names the key twice, so once the wire is known it is never sent twice."""
+    if wire == WIRE_CHAT:
+        return {'Authorization': f'Bearer {secret}'} if secret else {}
+    return {**MESSAGES_VERSION, **({'x-api-key': secret} if secret else {})}
+
+
 def _headers(secret):
     headers = dict(MESSAGES_VERSION)
     if secret:
-        # BOTH spellings, matching `llm_core/providers/endpoint.py::_wire`: the servers do
-        # not agree on which header they read, and a server ignores the one it does not know.
+        # BOTH spellings, only while the wire is unknown: servers do not agree on which one
+        # they read, and most ignore the other. `connect` and `_serves` ask again with one
+        # when a server refuses the pair.
         headers['x-api-key'] = secret
         headers['Authorization'] = f'Bearer {secret}'
     return headers
@@ -272,13 +286,28 @@ def _serves(base_url, headers, model, secret, until, *, listed=True, seen=None):
     """
     import httpx
 
+    from .checks import wireshape  # lazy: the `checks` package imports this module
+
     payload = {'model': model, 'max_tokens': 1, 'messages': [{'role': 'user', 'content': 'hi'}]}
     wire = WIRE_MESSAGES
+    # A 200 on the Messages route that is not a message: a gateway may answer 200 for a route
+    # it does not have. The chat route is asked before that is believed; this is the answer
+    # when chat is no better.
+    doubted = None
     for wire, path in ((WIRE_MESSAGES, MESSAGES_PATH), (WIRE_CHAT, CHAT_PATH)):
+        url = urlguard.probe_url(base_url, path)
         try:
-            status, body = bounded.post(urlguard.probe_url(base_url, path), headers, payload, until)
+            status, body = bounded.post(url, headers, payload, until)
+            if secret and status in (401, 403):
+                status, body = bounded.post(url, key_headers(secret, wire), payload, until)
         except (bounded.TooLarge, bounded.OutOfTime, httpx.HTTPError, httpx.InvalidURL):
-            return None, wire
+            return None, WIRE_MESSAGES if doubted else wire
+        parsed = bounded.loads(body)
+        replied = status == 200 and wireshape.parse(parsed, wire == WIRE_CHAT) is not None
+        if doubted and (status in (404, 405) or (status == 200 and not replied)):
+            if seen is not None:
+                seen.update(doubted)
+            return None, WIRE_MESSAGES
         if status in (401, 403):
             # A server that guards only the expensive route. Same two fixes as above, and
             # BEFORE the width below: a key problem has its own remedy and must not be
@@ -286,7 +315,10 @@ def _serves(base_url, headers, model, secret, until, *, listed=True, seen=None):
             return _key_sentence(secret, status), wire
         if seen is not None:
             # For Test server (G8): whether the answer that passed was JSON at all.
-            seen.update(status=status, json=isinstance(bounded.loads(body), dict))
+            seen.update(status=status, json=isinstance(parsed, dict))
+        if wire == WIRE_MESSAGES and status == 200 and not replied:
+            doubted = {'status': status, 'json': isinstance(parsed, dict)}
+            continue
         if status in (404, 405):
             continue  # no such route HERE — the one case that earns the other wire a try
         if not listed and 400 <= status < 500:

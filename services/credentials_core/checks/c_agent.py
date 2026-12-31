@@ -31,11 +31,7 @@ def request(ctx):
 
 
 def headers(ctx):
-    if not ctx.secret:
-        return dict(serverprobe.MESSAGES_VERSION) if _wire(ctx) == 'messages' else {}
-    if _wire(ctx) == 'messages':
-        return {**serverprobe.MESSAGES_VERSION, 'x-api-key': ctx.secret}
-    return {'Authorization': f'Bearer {ctx.secret}'}
+    return serverprobe.key_headers(ctx.secret, _wire(ctx))
 
 
 def url(ctx):

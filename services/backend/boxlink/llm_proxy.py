@@ -253,7 +253,7 @@ async def proxy(request):
     headers = {k: v for k, v in request.headers.items() if k.lower() not in _DROP_REQUEST}
     headers['accept-encoding'] = 'identity'
     own = provider_target.is_per_project(vendor)
-    headers.update(llm_routes.auth_headers(found, key))
+    headers.update(llm_routes.auth_headers(found, key, path))
     url, extensions = f'{root}/{llm_routes.upstream_path(found, path)}', {}
     if pin is not None:
         with bounded.pinned(*pin):

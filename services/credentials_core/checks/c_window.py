@@ -41,7 +41,7 @@ def window(ctx):
     # Ordered after `plain_reply`: Ollama's `/api/ps` lists only LOADED models, and that request is
     # what loaded it.
     served, source, accepts = ctx.watched(
-        lambda: compat._window(ctx.base_url, ctx.headers, ctx.model, ctx.until, ctx.listing)
+        lambda: compat._window(ctx.base_url, ctx.read_headers, ctx.model, ctx.until, ctx.listing)
     )
     if ctx.chat:
         until = ctx.slice_until()

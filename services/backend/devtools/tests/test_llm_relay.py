@@ -101,7 +101,16 @@ class RelayTest(base.LlmProxyTestCase):
         self.assertEqual(sent.url.path, '/v1/chat/completions')
         self.assertEqual(sent.headers['host'], 'gpu.acme.example')
         self.assertEqual(sent.headers['authorization'], 'Bearer zz-own-key')
+        self.assertNotIn('x-api-key', sent.headers)  # some servers refuse a key sent twice
         self.assertNotIn(self.token, json.dumps(dict(sent.headers)))
+
+    def test_the_own_servers_messages_route_gets_its_key_once_in_x_api_key(self):
+        self.reply = lambda r: base.json_reply(200, {'content': [], 'usage': {}})
+        with _resolves_to(PUBLIC_IP):
+            res = self.post('/llm/endpoint/v1/messages', **{'x-api-key': self.token})
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(self.seen[-1].headers['x-api-key'], 'zz-own-key')
+        self.assertNotIn('authorization', self.seen[-1].headers)
 
     def test_a_private_or_loopback_server_is_refused_and_never_dialled(self):
         cred = ProjectCredential.objects.get(project=self.project)
