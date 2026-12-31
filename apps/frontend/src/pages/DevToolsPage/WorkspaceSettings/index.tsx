@@ -1,6 +1,6 @@
 // Workspace Settings. General (a personal workspace: where it runs, its name), AI providers (one
 // card per provider), its pre-selected model, This computer (a personal workspace), Naming (how every project's branches and pull
-// requests are named), and About. On a team workspace About is for its admins: this server, its
+// requests are named), Privacy (a team workspace) and About. On a team workspace About is for its admins: this server, its
 // public IPs and private network allowlist.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -20,13 +20,15 @@ import { Place } from '../../../components/WorkspaceKind'
 import { useAppVersion } from '../../../hooks/useAppVersion'
 import type { NamingTemplates } from '../../../services/devtoolsService'
 import { NamingSection } from './NamingSection'
+import { PrivacySection } from './PrivacySection'
 import { loadNaming, sameNaming } from './namingSource'
 import type { NamingSource } from './namingSource'
 import { namingCaption } from '../SettingsTab/namingState'
 
-type Section = 'general' | 'providers' | 'model' | 'computer' | 'naming' | 'about'
+type Section = 'general' | 'providers' | 'model' | 'computer' | 'naming' | 'privacy' | 'about'
 const TITLES: Record<Section, string> = {
-  general: 'General', providers: 'AI providers', model: 'Pre-selected model', computer: 'This computer', naming: 'Branches & PRs', about: 'About',
+  general: 'General', providers: 'AI providers', model: 'Pre-selected model', computer: 'This computer', naming: 'Branches & PRs',
+  privacy: 'Privacy', about: 'About',
 }
 
 function namingNavCaption(n: NamingTemplates | null) {
@@ -42,7 +44,7 @@ export default function WorkspaceSettings({ initialSection }: { initialSection?:
   const workspace = useActiveWorkspace() ?? null
   const admin = workspace?.status === 'active' && (workspace.role === 'owner' || workspace.role === 'admin')
   const sections: Section[] = groups.mine
-    ? ['general', 'providers', 'model', 'computer', 'naming', 'about'] : ['providers', 'model', 'naming', ...(admin ? ['about' as const] : [])]
+    ? ['general', 'providers', 'model', 'computer', 'naming', 'about'] : ['providers', 'model', 'naming', 'privacy', ...(admin ? ['about' as const] : [])]
   const [section, setSection] = useState<Section>(sections.find(s => s === initialSection) ?? 'providers')
   // On the web, About appears once the workspace says this person is an admin.
   useEffect(() => { if (admin && initialSection === 'about') setSection('about') }, [admin, initialSection])
@@ -98,6 +100,7 @@ export default function WorkspaceSettings({ initialSection }: { initialSection?:
           : <NamingSection source={namingSource} saved={naming} readOnly={!admin}
               draft={namingDraft} setDraft={setNamingDraft}
               onSaved={(n, from) => { if (sameNaming(namingSourceRef.current, from)) { setNaming(n); setNamingDraft(n) } }} />)}
+        {section === 'privacy' && (!workspace ? loading : <PrivacySection key={workspace.id} workspace={workspace} readOnly={!admin} />)}
         {section === 'computer' && <Flex direction="column" gap="16px" maxW="1000px">
           <ThisComputerStatus />
           {workspace && <GitHubLinkRow workspaceId={workspace.id} />}

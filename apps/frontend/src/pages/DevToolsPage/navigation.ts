@@ -109,6 +109,13 @@ function workspaceTabRedirect(params: URLSearchParams): URLSearchParams | null {
   return next
 }
 
+/** `?tab=team&section=privacy` REDIRECTS to the workspace's Settings, where Privacy lives. A project
+ *  is dropped: its own Settings have no Privacy. */
+function privacyRedirect(params: URLSearchParams): URLSearchParams | null {
+  if (params.get('tab') !== 'team' || params.get('section') !== 'privacy') return null
+  return new URLSearchParams({ tab: 'settings', section: 'privacy' })
+}
+
 /** A personal workspace has no Workers or Teams & account page: their addresses open the Settings
  *  section that answers the same question. */
 function personalTabRedirect(params: URLSearchParams, personal: boolean): URLSearchParams | null {
@@ -178,6 +185,7 @@ function useDevToolsNav() {
       ?? rulebookTabRedirect(searchParams)
       ?? workspaceTabRedirect(searchParams)
       ?? personalTabRedirect(searchParams, isAppBackendHost())
+      ?? privacyRedirect(searchParams)
     if (redirect) setSearchParams(redirect, { replace: true })
   }, [searchParams, setSearchParams])
 
@@ -226,5 +234,5 @@ function useOpenModel(): () => void {
 
 export {
   useDevToolsNav, useOpenModel, claudeAccountRedirect, legacyCredentialsRedirect,
-  modelsTabRedirect, rulebookTabRedirect, personalTabRedirect, workspaceTabRedirect, WORKSPACE_MY_MODEL,
+  modelsTabRedirect, rulebookTabRedirect, personalTabRedirect, privacyRedirect, workspaceTabRedirect, WORKSPACE_MY_MODEL,
 }

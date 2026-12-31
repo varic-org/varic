@@ -73,8 +73,19 @@ test('a personal workspace opens its Settings from a team-only address, never an
   assert.match(NAV, /\?\? personalTabRedirect\(searchParams, isAppBackendHost\(\)\)/)
 })
 
-test('General and About are the workspace\'s Settings, not a project\'s', () => {
-  for (const section of ['general', 'about']) assert.equal(needsProject(`?tab=settings&section=${section}`), false, section)
+test('the old Privacy address opens the workspace\'s Settings, from a project too', () => {
+  const privacyRedirect = new Function(`${lift('function privacyRedirect', 'function privacyRedirect')}; return privacyRedirect`)()
+  const to = (qs) => { const n = privacyRedirect(new URLSearchParams(qs)); return n && Object.fromEntries(n) }
+  for (const qs of ['tab=team&section=privacy', 'project_id=3&tab=team&section=privacy']) {
+    assert.deepEqual(to(qs), { tab: 'settings', section: 'privacy' })
+  }
+  assert.equal(to('tab=team&section=workspace'), null)
+  assert.equal(to('tab=settings&section=privacy'), null)
+  assert.match(NAV, /\?\? personalTabRedirect\([^\n]*\n\s*\?\? privacyRedirect\(searchParams\)/, 'a Local workspace goes to General first')
+})
+
+test('General, Privacy and About are the workspace\'s Settings, not a project\'s', () => {
+  for (const section of ['general', 'privacy', 'about']) assert.equal(needsProject(`?tab=settings&section=${section}`), false, section)
 })
 
 // ── 1. the two rails ─────────────────────────────────────────────────────────────

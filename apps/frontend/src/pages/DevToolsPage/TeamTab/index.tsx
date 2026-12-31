@@ -11,8 +11,8 @@ import { devtoolsService } from '../../../services'
 import type { MeOut, Workspace } from '../../../services/devtoolsService'
 import { pickActiveWorkspace } from '../../../utils/activeWorkspace'
 
-type Section = 'account' | 'teams' | 'workspace' | 'privacy'
-const SECTIONS: Section[] = ['account', 'teams', 'workspace', 'privacy']
+type Section = 'account' | 'teams' | 'workspace'
+const SECTIONS: Section[] = ['account', 'teams', 'workspace']
 
 /**
  * Teams & account — one left rail, one pane, deep-linkable by `?section=`. It opens inside
@@ -187,16 +187,15 @@ export default function TeamTab() {
       )
     }
 
-    if (section === 'workspace' || section === 'privacy') {
+    if (section === 'workspace') {
       return (
         <WorkspacePane
           // Remount on a workspace switch so the name field re-seeds from the new row
           // instead of carrying the previous workspace's text over.
-          key={`${section}:${workspace.id}`}
+          key={workspace.id}
           workspace={workspace}
           roster={roster}
           onSaved={load}
-          part={section === 'workspace' ? 'identity' : 'privacy'}
         />
       )
     }
@@ -221,7 +220,6 @@ export default function TeamTab() {
           {railGroup(workspaceLabel)}
           {railRow('teams', 'Teams', memberSubtitle)}
           {railRow('workspace', 'Workspace', roster?.slug ?? workspace?.slug)}
-          {railRow('privacy', 'Privacy')}
         </Box>
       </Box>
 
